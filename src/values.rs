@@ -1,11 +1,10 @@
-//! Item values from heximons.lol, a community values site for Hexium limiteds.
+//! Item values from Heximons, a community values site for Hexium limiteds.
 //!
 //! Its catalog page embeds every tracked limited as `var item_details = {...}`,
 //! plain JSON keyed `"1:<assetId>"` with a fixed field order. The asset id is the
 //! same as on hexium.wtf. The client reads that page now and then (at most every
-//! 15 minutes, cached on disk), sends no cookie or account data there, and says
-//! who it is in its user agent. Heximons' robots.txt allows this
-//! (`User-agent: *`, `Allow: /`, `use=reference`).
+//! 15 minutes, cached on disk) and identifies itself in its user agent. Requests
+//! use public pages and do not send the Hexium session cookie.
 
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -13,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const SOURCE: &str = "https://heximons.lol/catalog";
+pub const BASE_URL: &str = "https://hexiumtrades.pp.ua/heximons";
 const USER_AGENT: &str = "hexium-client (desktop app; reads values for its user)";
 pub const REFRESH: Duration = Duration::from_secs(15 * 60);
 
@@ -170,12 +169,12 @@ pub async fn fetch() -> Result<Values, String> {
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
-        .get(SOURCE)
+        .get(format!("{BASE_URL}/catalog"))
         .send()
         .await
-        .map_err(|error| format!("could not reach heximons.lol: {error}"))?;
+        .map_err(|error| format!("could not reach Heximons: {error}"))?;
     if !response.status().is_success() {
-        return Err(format!("heximons.lol answered HTTP {}", response.status().as_u16()));
+        return Err(format!("Heximons answered HTTP {}", response.status().as_u16()));
     }
     let html = response.text().await.map_err(|error| error.to_string())?;
     Ok(Values { items: parse(&html)?, fetched_at: now_secs() })
@@ -308,7 +307,7 @@ pub fn deals(values: &Values, min_discount: f32, staff_only: bool) -> Vec<Deal> 
 }
 
 // ---------------------------------------------------------------------------
-// A player's value history (heximons.lol/player/{id})
+// A player's value history
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -381,26 +380,26 @@ pub async fn fetch_player(user_id: u64) -> Result<Option<PlayerStats>, String> {
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
-        .get(format!("https://heximons.lol/player/{user_id}"))
+        .get(player_url(user_id))
         .send()
         .await
-        .map_err(|error| format!("could not reach heximons.lol: {error}"))?;
+        .map_err(|error| format!("could not reach Heximons: {error}"))?;
     if response.status().as_u16() == 404 {
         return Ok(None);
     }
     if !response.status().is_success() {
-        return Err(format!("heximons.lol answered HTTP {}", response.status().as_u16()));
+        return Err(format!("Heximons answered HTTP {}", response.status().as_u16()));
     }
     let html = response.text().await.map_err(|error| error.to_string())?;
     parse_player(&html).map(Some)
 }
 
 pub fn player_url(user_id: u64) -> String {
-    format!("https://heximons.lol/player/{user_id}")
+    format!("{BASE_URL}/player/{user_id}")
 }
 
 pub fn item_url(asset_id: u64) -> String {
-    format!("https://heximons.lol/item/{asset_id}")
+    format!("{BASE_URL}/item/{asset_id}")
 }
 
 #[cfg(test)]
@@ -467,12 +466,12 @@ async fn page(path: &str) -> Result<String, String> {
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
-        .get(format!("https://heximons.lol{path}"))
+        .get(format!("{BASE_URL}{path}"))
         .send()
         .await
-        .map_err(|error| format!("could not reach heximons.lol: {error}"))?;
+        .map_err(|error| format!("could not reach Heximons: {error}"))?;
     if !response.status().is_success() {
-        return Err(format!("heximons.lol answered HTTP {}", response.status().as_u16()));
+        return Err(format!("Heximons answered HTTP {}", response.status().as_u16()));
     }
     response.text().await.map_err(|error| error.to_string())
 }
@@ -675,7 +674,7 @@ pub struct Ranked {
 /// The leaderboard has no data list: each row is a link to the player whose
 /// text reads "<name> Rank #N Value R$ X RAP R$ Y".
 pub fn parse_leaderboard(html: &str) -> Vec<Ranked> {
-    const LINK: &str = "href=\"/player/";
+    const LINK: &str = "href=\"/heximons/player/";
     let mut rows = Vec::new();
     let mut rest = html;
     while let Some(at) = rest.find(LINK) {
@@ -783,8 +782,8 @@ mod page_tests {
 
     #[test]
     fn leaderboard_rows() {
-        let html = r#"<a href="/player/12"><div><span>Big &amp; Rich</span></div><div>Rank</div><div>#1</div><div>Value</div><div>R$ 350,731</div><div>RAP</div><div>R$ 276,588</div></a>
-            <a href="/player/34"><span>Second</span> Rank #2 Value R$ 333,316 RAP R$ 259,008</a><a href="/player/99">nav link</a>"#;
+        let html = r#"<a href="/heximons/player/12"><div><span>Big &amp; Rich</span></div><div>Rank</div><div>#1</div><div>Value</div><div>R$ 350,731</div><div>RAP</div><div>R$ 276,588</div></a>
+            <a href="/heximons/player/34"><span>Second</span> Rank #2 Value R$ 333,316 RAP R$ 259,008</a><a href="/heximons/player/99">nav link</a>"#;
         let rows = parse_leaderboard(html);
         assert_eq!(rows.len(), 2);
         assert_eq!(

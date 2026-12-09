@@ -49,7 +49,7 @@ Not affiliated with hexium.wtf or Roblox.
 - **Docked panel**: item, game, group and trade details, the trade builder, the message
   composer and the Sell window open in a panel on the right instead of floating windows,
   one at a time; ✕ or Esc closes it, and each kind remembers its width.
-- **Values from [Heximons](https://heximons.lol)**: staff values, demand and trend for
+- **Values from [Heximons](https://hexiumtrades.pp.ua/heximons)**: staff values, demand and trend for
   limiteds, read from its public catalog page every 15 minutes (cached; no cookie or
   account data is sent there). Shown in the catalog, inventory, trades and trade builder.
 - **Trade analyzer**: each item's value, demand, trend and a small price-history line;

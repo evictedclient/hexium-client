@@ -2,12 +2,12 @@
 //! `/apisite/{namespace}{path}` proxy, so an endpoint here is always
 //! `api("<namespace>", "/v1/…")`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Value};
 
 use super::models::*;
-use super::{ApiClient, Result};
+use super::{ApiClient, ApiError, Result};
 
 fn api(namespace: &str, path: &str) -> String {
     if path.starts_with('/') {
@@ -907,14 +907,11 @@ pub async fn collectibles(client: &ApiClient, id: u64) -> Result<Vec<Collectible
 }
 
 pub async fn inventory_bundle(client: &ApiClient, id: u64) -> Result<InventoryBundle> {
-    let (owned, collectibles) = tokio::join!(owned_asset_ids(client, id), collectibles(client, id));
-    let owned = owned.unwrap_or_default();
-    let collectibles = collectibles.unwrap_or_default();
-    let ids: Vec<u64> = collectibles.iter().map(|item| item.id).collect();
-    let icons = asset_icons(client, &ids).await.unwrap_or_default();
+    let (owned, inventory) = tokio::join!(owned_asset_ids(client, id), trade_inventory(client, id));
+    let TradeInventory { items, icons } = inventory?;
     Ok(InventoryBundle {
-        owned,
-        collectibles,
+        owned: owned.unwrap_or_default(),
+        collectibles: items,
         icons,
     })
 }
@@ -1463,25 +1460,29 @@ pub async fn set_description(client: &ApiClient, description: &str) -> Result<()
 }
 
 /// Every collectible a user owns, following the cursor (some users have hundreds),
-/// with thumbnails. Stops after 10 pages of 100 as a safety limit.
+/// with thumbnails.
 pub async fn trade_inventory(client: &ApiClient, id: u64) -> Result<TradeInventory> {
     let path = api("inventory", &format!("/v1/users/{id}/assets/collectibles"));
     let mut items: Vec<Collectible> = Vec::new();
     let mut cursor = String::new();
-    for _ in 0..10 {
+    let mut seen_cursors = HashSet::new();
+    loop {
         let value = client
             .get_query(&path, &[("limit", "100".to_string()), ("cursor", cursor.clone())])
             .await?;
         items.extend(
-            first_array(&value, &["data"])
+            first_array(&value, &["data", "items"])
                 .iter()
                 .map(Collectible::from_value)
                 .filter(|item| item.id != 0 && item.user_asset_id != 0),
         );
-        match value.get("nextPageCursor").and_then(Value::as_str) {
-            Some(next) if !next.is_empty() => cursor = next.to_string(),
-            _ => break,
+        let Some(next) = value.get("nextPageCursor").and_then(Value::as_str).filter(|next| !next.is_empty()) else {
+            break;
+        };
+        if !seen_cursors.insert(next.to_string()) {
+            return Err(ApiError::Parse("the collectibles inventory repeated a page cursor".to_string()));
         }
+        cursor = next.to_string();
     }
     items.sort_by(|a, b| b.rap.cmp(&a.rap).then_with(|| a.name.cmp(&b.name)));
 

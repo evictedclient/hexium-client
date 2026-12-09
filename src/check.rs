@@ -847,7 +847,7 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
         };
         rows.push(Row { name: "economy/v1/assets/{id}/resale-data", detail, verdict, ms: started.elapsed().as_millis() });
     }
-    // -- heximons.lol values (no cookie sent there) ------------------------------
+    // -- Heximons values (no cookie sent there) ------------------------------
     {
         let started = Instant::now();
         let (verdict, detail) = match crate::values::fetch().await {
@@ -866,7 +866,7 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
             }
             Err(error) => (Verdict::Warn, error),
         };
-        rows.push(Row { name: "heximons.lol values", detail, verdict, ms: started.elapsed().as_millis() });
+        rows.push(Row { name: "Heximons values", detail, verdict, ms: started.elapsed().as_millis() });
     }
     {
         let started = Instant::now();
@@ -882,7 +882,7 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
             }
             Err(error) => (Verdict::Warn, error),
         };
-        rows.push(Row { name: "heximons.lol deals", detail, verdict, ms: started.elapsed().as_millis() });
+        rows.push(Row { name: "Heximons deals", detail, verdict, ms: started.elapsed().as_millis() });
     }
     {
         let started = Instant::now();
@@ -904,7 +904,7 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
             Ok(None) => (Verdict::Warn, "Heximons does not track you yet".to_string()),
             Err(error) => (Verdict::Warn, error),
         };
-        rows.push(Row { name: "heximons.lol player history", detail, verdict, ms: started.elapsed().as_millis() });
+        rows.push(Row { name: "Heximons player history", detail, verdict, ms: started.elapsed().as_millis() });
     }
     {
         let started = Instant::now();
@@ -915,7 +915,7 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
             }
             Err(error) => (Verdict::Warn, error),
         };
-        rows.push(Row { name: "heximons.lol value changes", detail, verdict, ms: started.elapsed().as_millis() });
+        rows.push(Row { name: "Heximons value changes", detail, verdict, ms: started.elapsed().as_millis() });
     }
     {
         let started = Instant::now();
@@ -923,7 +923,7 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
             Ok(sales) => (Verdict::Pass, format!("{} recent sales", sales.len())),
             Err(error) => (Verdict::Warn, error),
         };
-        rows.push(Row { name: "heximons.lol market activity", detail, verdict, ms: started.elapsed().as_millis() });
+        rows.push(Row { name: "Heximons market activity", detail, verdict, ms: started.elapsed().as_millis() });
     }
     {
         let started = Instant::now();
@@ -934,7 +934,7 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
             }
             Err(error) => (Verdict::Warn, error),
         };
-        rows.push(Row { name: "heximons.lol trade ads", detail, verdict, ms: started.elapsed().as_millis() });
+        rows.push(Row { name: "Heximons trade ads", detail, verdict, ms: started.elapsed().as_millis() });
     }
     {
         let started = Instant::now();
@@ -949,7 +949,7 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
             ),
             Err(error) => (Verdict::Warn, error),
         };
-        rows.push(Row { name: "heximons.lol leaderboard", detail, verdict, ms: started.elapsed().as_millis() });
+        rows.push(Row { name: "Heximons leaderboard", detail, verdict, ms: started.elapsed().as_millis() });
     }
     {
         let started = Instant::now();

@@ -114,9 +114,20 @@ fn want(app: &mut App, cx: &Ctx, ui: &mut Ui) {
 /// Step 2: your offer, picked by hand or suggested by value.
 fn offer(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     ui::eyebrow(ui, "2 · What you offer");
-    let Some(bundle) = app.inventory.data.ready().cloned() else {
-        waiting(ui, "your collectibles");
-        return;
+    let bundle = match &app.inventory.data {
+        Load::Ready(bundle) => bundle.clone(),
+        Load::Err(error) => {
+            failed(ui, &format!("Could not load your collectibles: {error}"));
+            if ui.button("Retry").clicked() {
+                app.inventory.data = Load::Idle;
+                app.load_inventory();
+            }
+            return;
+        }
+        _ => {
+            waiting(ui, "your collectibles");
+            return;
+        }
     };
     let wanted_value: u64 = app
         .trades
@@ -176,9 +187,9 @@ fn offer(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     let mut toggle: Option<u64> = None;
     let mut open_item: Option<(u64, String)> = None;
     egui::ScrollArea::vertical().id_salt("helper-offer").max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
-        let mut items = bundle.collectibles.clone();
-        items.sort_by(|a, b| app.values.value_or(b.id, b.rap).cmp(&app.values.value_or(a.id, a.rap)));
-        for item in &items {
+        let mut items: Vec<_> = bundle.collectibles.iter().collect();
+        items.sort_by_key(|item| std::cmp::Reverse(app.values.value_or(item.id, item.rap)));
+        for item in items {
             let picked = app.trades.helper.give.contains(&item.user_asset_id);
             ui.horizontal(|ui| {
                 let mut checked = picked;
