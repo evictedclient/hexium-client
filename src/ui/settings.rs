@@ -328,7 +328,7 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
             "thumbnails/v1 — batched headshots, avatars, game and group icons",
             "games/v1 + games/v2 — sorts, game list, a user's games",
             "catalog/v1 — search, navigation menu, item details (POST)",
-            "avatar/v1 — worn assets, scales, body colours",
+            "avatar/v1 — worn assets, scales, body colours, accessory adjustments (PUT)",
             "inventory/v1 — owned asset ids and collectibles",
             "groups/v1 + groups/v2 — groups, roles, wall posts",
             "privatemessages/v1 — inbox, sent, archive and announcements",
@@ -345,8 +345,8 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
     ui.add_space(10.0);
     muted(
         ui,
-        "Not wired yet: purchases, Robux in trades, chat, and avatar edits. Those are write \
-         paths the capture never exercised, so this client stops at reading.",
+        "Not wired yet: purchases and Robux in trades. Those are write paths the capture \
+         never exercised, so this client stops at reading.",
     );
     muted(
         ui,

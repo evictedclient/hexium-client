@@ -1,6 +1,6 @@
 use eframe::egui::{self, RichText, Ui};
 
-use crate::app::{App, Load};
+use crate::app::{App, Load, WriteAction};
 use crate::ui::{self, failed, h1, h2, muted, waiting, Ctx, MUTED};
 
 pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
@@ -103,9 +103,12 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                 }
             }
 
+            ui.add_space(10.0);
+            adjuster(app, ui, &bundle);
+
             if !bundle.data.scales.is_empty() || !bundle.data.body_colors.is_empty() {
                 ui.add_space(10.0);
-                muted(ui, "Changing your avatar happens on hexium.wtf for now.");
+                muted(ui, "Changing your scales, colours and worn items happens on hexium.wtf for now.");
             }
         }
         Load::Err(error) => {
@@ -117,6 +120,184 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         }
         _ => waiting(ui, "avatar"),
     }
+}
+
+/// Accessory adjustment: pick a worn hat or accessory, move / turn / size it with
+/// sliders inside the site's own limits, then save it to the account.
+fn adjuster(app: &mut App, ui: &mut Ui, bundle: &crate::api::models::AvatarBundle) {
+    let adjustable: Vec<(u64, String, String)> = bundle
+        .data
+        .assets
+        .iter()
+        .filter(|asset| is_adjustable(&asset.asset_type))
+        .map(|asset| (asset.id, asset.name.clone(), asset.asset_type.clone()))
+        .collect();
+    if adjustable.is_empty() {
+        return;
+    }
+
+    h2(ui, "Accessory adjustment");
+    muted(
+        ui,
+        "Move, turn or resize a worn accessory. The site applies the same limits, and a dot marks one you have already adjusted.",
+    );
+    ui.add_space(4.0);
+
+    let open = app.avatar.adjust.as_ref().map(|draft| draft.asset_id);
+    let mut choose: Option<(u64, String, String)> = None;
+    ui.horizontal_wrapped(|ui| {
+        for (id, name, asset_type) in &adjustable {
+            let saved = bundle
+                .adjustments
+                .iter()
+                .any(|adjustment| adjustment.asset_id == *id);
+            let label = if saved {
+                format!("• {name}")
+            } else {
+                name.clone()
+            };
+            if ui
+                .selectable_label(open == Some(*id), RichText::new(label).size(12.5))
+                .clicked()
+            {
+                choose = Some((*id, name.clone(), asset_type.clone()));
+            }
+        }
+    });
+    if let Some((id, name, asset_type)) = choose {
+        if open == Some(id) {
+            app.avatar.adjust = None;
+        } else {
+            app.adjust_accessory(id, &asset_type, &name);
+        }
+    }
+
+    let Some(mut draft) = app.avatar.adjust.clone() else {
+        return;
+    };
+    let saved_values = bundle
+        .adjustments
+        .iter()
+        .find(|adjustment| adjustment.asset_id == draft.asset_id)
+        .copied()
+        .unwrap_or(crate::api::models::AccessoryAdjustment {
+            asset_id: draft.asset_id,
+            ..Default::default()
+        });
+
+    let turn = if matches!(draft.asset_type.as_str(), "Front Accessory" | "Back Accessory") {
+        25.0
+    } else {
+        45.0
+    };
+    let (mut save, mut reset, mut close) = (false, false, false);
+
+    ui::tile(ui, 470.0, |ui| {
+        ui.horizontal(|ui| {
+            ui::eyebrow(ui, &draft.name);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button("✕").clicked() {
+                    close = true;
+                }
+            });
+        });
+        ui.add_space(6.0);
+
+        ui.label(RichText::new("Position (studs)").size(11.5).color(MUTED));
+        ui.horizontal(|ui| {
+            for (axis, slot) in ["x", "y", "z"].into_iter().zip(draft.position.iter_mut()) {
+                ui.add(
+                    egui::Slider::new(slot, -0.5..=0.5)
+                        .text(axis)
+                        .step_by(0.01)
+                        .fixed_decimals(2),
+                );
+            }
+        });
+
+        ui.label(RichText::new("Rotation (degrees)").size(11.5).color(MUTED));
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::Slider::new(&mut draft.rotation[0], -turn..=turn)
+                    .text("x")
+                    .step_by(1.0)
+                    .fixed_decimals(0),
+            );
+            for (axis, slot) in ["y", "z"].into_iter().zip(draft.rotation[1..].iter_mut()) {
+                ui.add(
+                    egui::Slider::new(slot, -45.0..=45.0)
+                        .text(axis)
+                        .step_by(1.0)
+                        .fixed_decimals(0),
+                );
+            }
+        });
+
+        ui.label(RichText::new("Size").size(11.5).color(MUTED));
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::Slider::new(&mut draft.scale, 0.7..=1.3)
+                    .step_by(0.01)
+                    .fixed_decimals(2),
+            );
+            ui.label(
+                RichText::new(format!("{}%", (draft.scale * 100.0).round()))
+                    .size(12.0)
+                    .color(MUTED),
+            );
+        });
+
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui
+                .add(egui::Button::new(
+                    RichText::new("Save adjustment").size(12.5).strong(),
+                ))
+                .clicked()
+            {
+                save = true;
+            }
+            if ui.button("Reset").clicked() {
+                reset = true;
+            }
+            if draft.adjustment() == saved_values {
+                muted(ui, "Already how your avatar stands.");
+            }
+        });
+    });
+
+    if close {
+        app.avatar.adjust = None;
+        return;
+    }
+    if reset {
+        draft.position = [0.0; 3];
+        draft.rotation = [0.0; 3];
+        draft.scale = 1.0;
+    }
+    let wanted = draft.adjustment();
+    app.avatar.adjust = Some(draft);
+    if save {
+        if wanted == saved_values {
+            app.notice = Some((false, "That is already how your avatar stands.".to_string()));
+        } else {
+            app.ask(WriteAction::SetAccessoryAdjustment {
+                asset_id: wanted.asset_id,
+                name: app
+                    .avatar
+                    .adjust
+                    .as_ref()
+                    .map(|draft| draft.name.clone())
+                    .unwrap_or_default(),
+                adjustment: wanted,
+            });
+        }
+    }
+}
+
+/// The kinds the site lets you adjust: hats and the accessory slots.
+fn is_adjustable(asset_type: &str) -> bool {
+    asset_type == "Hat" || asset_type.ends_with("Accessory")
 }
 
 struct BodyPart {

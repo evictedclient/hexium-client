@@ -279,6 +279,12 @@ impl ApiClient {
         }
     }
 
+    pub async fn put(&self, path: &str, body: Option<Value>) -> Result<Value> {
+        self.send(Method::PUT, path, &[], body)
+            .await
+            .map(|(_, value)| value)
+    }
+
     pub async fn patch(&self, path: &str, body: Option<Value>) -> Result<Value> {
         self.send(Method::PATCH, path, &[], body)
             .await

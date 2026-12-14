@@ -859,17 +859,54 @@ pub async fn avatar_bundle(client: &ApiClient, id: u64) -> Result<AvatarBundle> 
     let data = avatar_data(client, id).await?;
     let ids: Vec<u64> = data.assets.iter().map(|asset| asset.id).collect();
     let avatar_ids = [id];
-    let (icons, render, palette) = tokio::join!(
+    let (icons, render, palette, adjustments) = tokio::join!(
         asset_icons(client, &ids),
         avatar_thumbnails(client, &avatar_ids),
-        avatar_palette(client)
+        avatar_palette(client),
+        accessory_adjustments(client)
     );
     Ok(AvatarBundle {
         data,
         icons: icons.unwrap_or_default(),
         render: render.unwrap_or_default().remove(&id),
         palette: palette.unwrap_or_default(),
+        adjustments: adjustments.unwrap_or_default(),
     })
+}
+
+/// `getAccessoryAdjustments`: the move, turn and size saved for each accessory.
+/// Empty is a normal answer: the site sends nothing when you have not adjusted any.
+pub async fn accessory_adjustments(client: &ApiClient) -> Result<Vec<AccessoryAdjustment>> {
+    let value = client
+        .get(&api("avatar", "/v1/avatar/accessory-adjustments"))
+        .await?;
+    Ok(super::models::accessory_adjustments(&value))
+}
+
+/// `setAccessoryAdjustment`: a PUT of one accessory's whole adjustment. There is no
+/// separate call for each axis, and no undo — the previous values are only kept by
+/// the caller.
+pub async fn set_accessory_adjustment(
+    client: &ApiClient,
+    adjustment: &AccessoryAdjustment,
+) -> Result<()> {
+    let body = json!({
+        "assetId": adjustment.asset_id,
+        "position": axis_object(adjustment.position),
+        "rotation": axis_object(adjustment.rotation),
+        "scale": axis_object(adjustment.scale),
+    });
+    client
+        .put(
+            &api("avatar", "/v1/avatar/accessory-adjustments"),
+            Some(body),
+        )
+        .await?;
+    Ok(())
+}
+
+fn axis_object(values: [f64; 3]) -> Value {
+    json!({ "x": values[0], "y": values[1], "z": values[2] })
 }
 
 pub async fn owned_asset_ids(client: &ApiClient, id: u64) -> Result<Vec<u64>> {

@@ -603,6 +603,67 @@ impl WornAsset {
     }
 }
 
+/// One accessory's saved adjustment: where it sits on the body, how it is turned
+/// and how big it is. The site calls this accessory adjustment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AccessoryAdjustment {
+    pub asset_id: u64,
+    /// Studs, -0.5 to 0.5 on each axis.
+    pub position: [f64; 3],
+    /// Degrees, -45 to 45 (25 on x for a front or back accessory).
+    pub rotation: [f64; 3],
+    /// Size multiplier, 0.7 to 1.3; the site keeps all three axes equal (1 = normal).
+    pub scale: [f64; 3],
+}
+
+impl Default for AccessoryAdjustment {
+    fn default() -> Self {
+        Self {
+            asset_id: 0,
+            position: [0.0; 3],
+            rotation: [0.0; 3],
+            scale: [1.0; 3],
+        }
+    }
+}
+
+impl AccessoryAdjustment {
+    pub fn from_value(value: &Value) -> Self {
+        Self {
+            asset_id: opt_num_at(value, "assetId")
+                .or_else(|| opt_num_at(value, "id"))
+                .unwrap_or(0),
+            position: triple(value.get("position"), 0.0),
+            rotation: triple(value.get("rotation"), 0.0),
+            scale: triple(value.get("scale"), 1.0),
+        }
+    }
+}
+
+/// `{x, y, z}`, or a three-number list, whichever the site sent.
+fn triple(value: Option<&Value>, default: f64) -> [f64; 3] {
+    let read = |entry: Option<&Value>| {
+        entry
+            .and_then(|entry| {
+                entry
+                    .as_f64()
+                    .or_else(|| entry.as_str().and_then(|text| text.trim().parse().ok()))
+            })
+            .unwrap_or(default)
+    };
+    let Some(value) = value else {
+        return [default; 3];
+    };
+    if let Some(list) = value.as_array() {
+        return [read(list.first()), read(list.get(1)), read(list.get(2))];
+    }
+    [
+        read(value.get("x")),
+        read(value.get("y")),
+        read(value.get("z")),
+    ]
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct AvatarData {
     pub avatar_type: String,
@@ -713,6 +774,35 @@ pub struct AvatarBundle {
     pub render: Option<String>,
     /// BrickColor id -> its swatch, from the site's own avatar rules.
     pub palette: HashMap<u64, PaletteColour>,
+    /// Accessory adjustments the site has saved for you (empty when there are none).
+    pub adjustments: Vec<AccessoryAdjustment>,
+}
+
+/// The saved adjustments from `avatar/v1/avatar/accessory-adjustments`: an
+/// `adjustments` list, a bare list, or a map keyed by asset id.
+pub fn accessory_adjustments(value: &Value) -> Vec<AccessoryAdjustment> {
+    let entries = first_array(value, &["adjustments", "data", "items"]);
+    if !entries.is_empty() {
+        return entries
+            .iter()
+            .map(AccessoryAdjustment::from_value)
+            .filter(|adjustment| adjustment.asset_id != 0)
+            .collect();
+    }
+    if let Value::Object(map) = value {
+        return map
+            .iter()
+            .filter_map(|(key, entry)| {
+                let id = key.trim().parse::<u64>().ok()?;
+                let mut adjustment = AccessoryAdjustment::from_value(entry);
+                if adjustment.asset_id == 0 {
+                    adjustment.asset_id = id;
+                }
+                Some(adjustment)
+            })
+            .collect();
+    }
+    Vec::new()
 }
 
 /// One entry of `avatar/v1/avatar-rules` `bodyColorsPalette`.

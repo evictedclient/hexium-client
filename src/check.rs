@@ -596,6 +596,17 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
         }
     );
 
+    check!(
+        rows, client,
+        "avatar/v1/avatar/accessory-adjustments",
+        &p("avatar", "/v1/avatar/accessory-adjustments"),
+        &[],
+        |status, value| {
+            let saved = models::accessory_adjustments(value);
+            ok(format!("HTTP {status} · {} saved adjustment(s)", saved.len()))
+        }
+    );
+
     // -- groups ------------------------------------------------------------
     check!(
         rows, client,

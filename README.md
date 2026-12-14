@@ -19,6 +19,10 @@ Not affiliated with hexium.wtf or Roblox.
   game have a Join friend button that finds their server and joins it.
 - **You**: profile, avatar (body colours from the site's palette), inventory and
   collectibles, money and transaction history.
+- **Accessory adjustment**: on the Avatar screen, pick a worn hat or accessory and move,
+  turn or resize it with sliders inside the site's own limits (-0.5 to 0.5 studs, 45
+  degrees, 70% to 130%), then save it to your account through
+  `PUT avatar/v1/avatar/accessory-adjustments`. Adjusted items are marked in the list.
 - **Social**: friends and friend requests, messages, trades with full trade details, and
   chat: your conversations and friends to start one with, with new messages and typing
   arriving live over the site's SignalR hub (`/chat`), falling back to polling when the

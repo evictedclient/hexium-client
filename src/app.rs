@@ -268,11 +268,20 @@ pub enum WriteAction {
     },
     /// The same offer to several owners of the requested items, one at a time.
     MassSend { plan: MassPlan },
+    /// Move, turn or resize one worn accessory on your avatar.
+    SetAccessoryAdjustment {
+        asset_id: u64,
+        name: String,
+        adjustment: models::AccessoryAdjustment,
+    },
 }
 
 impl WriteAction {
     pub fn title(&self) -> String {
         match self {
+            WriteAction::SetAccessoryAdjustment { name, .. } => {
+                format!("Adjust \"{name}\"")
+            }
             WriteAction::Follow { follow: true, .. } => "Follow user".to_string(),
             WriteAction::Follow { follow: false, .. } => "Unfollow user".to_string(),
             WriteAction::Favourite { favourite: true, .. } => "Add to favourites".to_string(),
@@ -348,6 +357,17 @@ impl WriteAction {
                 }
                 text
             }
+            WriteAction::SetAccessoryAdjustment { name, adjustment, .. } => {
+                let axis = |values: [f64; 3]| {
+                    format!("x {:+.2}, y {:+.2}, z {:+.2}", values[0], values[1], values[2])
+                };
+                format!(
+                    "\"{name}\" will be moved on your avatar.\n\nPosition (studs): {}\nRotation (degrees): {}\nSize: {}%\n\nAnyone who looks at your avatar will see it.",
+                    axis(adjustment.position),
+                    axis(adjustment.rotation),
+                    (adjustment.scale[0] * 100.0).round()
+                )
+            }
             WriteAction::SetDescription { description } => {
                 if description.trim().is_empty() {
                     "Your profile description will be cleared.".to_string()
@@ -410,6 +430,7 @@ impl WriteAction {
             WriteAction::Favourite { favourite: true, .. } => "Favourite",
             WriteAction::Favourite { favourite: false, .. } => "Remove",
             WriteAction::SetStatus { .. } => "Save status",
+            WriteAction::SetAccessoryAdjustment { .. } => "Save adjustment",
             WriteAction::MarkRead { read: true, .. } => "Mark read",
             WriteAction::MarkRead { read: false, .. } => "Mark unread",
             WriteAction::Archive { archive: true, .. } => "Archive",
@@ -786,6 +807,33 @@ pub struct ProfileState {
 #[derive(Default)]
 pub struct AvatarState {
     pub data: Load<models::AvatarBundle>,
+    /// The accessory adjustment editor, when it is open.
+    pub adjust: Option<AdjustDraft>,
+}
+
+/// The sliders for one worn accessory, before they are saved.
+#[derive(Clone)]
+pub struct AdjustDraft {
+    pub asset_id: u64,
+    pub name: String,
+    /// "Hat", "Front Accessory" and so on; it sets the rotation limit.
+    pub asset_type: String,
+    pub position: [f64; 3],
+    pub rotation: [f64; 3],
+    /// One multiplier for all three axes, as the site keeps them equal.
+    pub scale: f64,
+}
+
+impl AdjustDraft {
+    /// The whole adjustment as the site takes it.
+    pub fn adjustment(&self) -> models::AccessoryAdjustment {
+        models::AccessoryAdjustment {
+            asset_id: self.asset_id,
+            position: self.position,
+            rotation: self.rotation,
+            scale: [self.scale; 3],
+        }
+    }
 }
 
 #[derive(Default)]
@@ -1544,6 +1592,33 @@ impl App {
         let api = cx.api.clone();
         cx.spawn(async move {
             Msg::Avatar(endpoints::avatar_bundle(&api, id).await.map_err(|error| error.to_string()))
+        });
+    }
+
+    /// Opens the adjustment editor for one worn accessory, at its saved values.
+    pub fn adjust_accessory(&mut self, asset_id: u64, asset_type: &str, name: &str) {
+        let saved = self
+            .avatar
+            .data
+            .ready()
+            .and_then(|bundle| {
+                bundle
+                    .adjustments
+                    .iter()
+                    .find(|saved| saved.asset_id == asset_id)
+                    .copied()
+            })
+            .unwrap_or(models::AccessoryAdjustment {
+                asset_id,
+                ..Default::default()
+            });
+        self.avatar.adjust = Some(AdjustDraft {
+            asset_id,
+            name: name.to_string(),
+            asset_type: asset_type.to_string(),
+            position: saved.position,
+            rotation: saved.rotation,
+            scale: saved.scale[0],
         });
     }
 
@@ -3273,6 +3348,9 @@ impl App {
                 WriteAction::SendMessage { recipient_id, subject, body, reply_to, include_previous, .. } => {
                     endpoints::send_message(&api, *recipient_id, subject, body, *reply_to, *include_previous).await
                 }
+                WriteAction::SetAccessoryAdjustment { adjustment, .. } => {
+                    endpoints::set_accessory_adjustment(&api, adjustment).await
+                }
                 // Handled above.
                 WriteAction::SendChat { .. } => Ok(()),
                 WriteAction::MassSend { .. } => Ok(()),
@@ -3411,6 +3489,20 @@ impl App {
                 }
                 let which = if up { "thumbs up" } else { "thumbs down" };
                 format!("Gave \"{name}\" a {which}.")
+            }
+            WriteAction::SetAccessoryAdjustment { asset_id, name, adjustment } => {
+                if let Load::Ready(bundle) = &mut self.avatar.data {
+                    bundle.adjustments.retain(|saved| saved.asset_id != *asset_id);
+                    bundle.adjustments.push(*adjustment);
+                }
+                if let Some(draft) = self.avatar.adjust.as_mut() {
+                    if draft.asset_id == *asset_id {
+                        draft.position = adjustment.position;
+                        draft.rotation = adjustment.rotation;
+                        draft.scale = adjustment.scale[0];
+                    }
+                }
+                format!("\"{name}\" adjusted.")
             }
             WriteAction::SetDescription { description } => {
                 let me = self.me_id();
