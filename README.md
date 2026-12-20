@@ -19,9 +19,10 @@ Not affiliated with hexium.wtf or Roblox.
   game have a Join friend button that finds their server and joins it.
 - **You**: profile, avatar (body colours from the site's palette), inventory and
   collectibles, money and transaction history.
-- **Accessory adjustment**: on the Avatar screen, pick a worn hat or accessory and move,
-  turn or resize it with sliders inside the site's own limits (-0.5 to 0.5 studs, 45
-  degrees, 70% to 130%), then save it to your account through
+- **Accessory adjustment**: on the Avatar screen, pick a worn hat or face, neck,
+  shoulder, front or back accessory and move, turn or resize it with sliders inside the
+  site's limits (-0.5 to 0.5 studs, 45 degrees, 25 on x for front and back accessories,
+  75% to 120%), then save it to your account through
   `PUT avatar/v1/avatar/accessory-adjustments`. Adjusted items are marked in the list.
 - **Wear or take off**: on the Avatar screen, pick a kind (clothes, body parts,
   accessories, animations, emotes) to list what you own of that kind, then wear or take

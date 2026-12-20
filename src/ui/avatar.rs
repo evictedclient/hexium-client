@@ -299,8 +299,15 @@ fn wardrobe(app: &mut App, cx: &Ctx, ui: &mut Ui, bundle: &models::AvatarBundle)
     }
 }
 
+/// Limits the site checks for a saved accessory adjustment.
+const POSITION_LIMIT: f64 = 0.5;
+const ROTATION_LIMIT: f64 = 45.0;
+const ROTATION_X_FRONT_BACK: f64 = 25.0;
+const SCALE_MIN: f64 = 0.75;
+const SCALE_MAX: f64 = 1.2;
+
 /// Accessory adjustment: pick a worn hat or accessory, move / turn / size it with
-/// sliders wider than the site's own limits, then save it to the account.
+/// sliders inside the site's limits, then save it to the account.
 fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
     let adjustable: Vec<(u64, String)> = bundle
         .data
@@ -348,6 +355,23 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
     let Some(mut draft) = app.avatar.adjust.clone() else {
         return;
     };
+    // The site tightened its limits; bring old or out-of-range values inside them.
+    let asset_type = bundle
+        .data
+        .assets
+        .iter()
+        .find(|asset| asset.id == draft.asset_id)
+        .map(|asset| asset.asset_type.clone())
+        .unwrap_or_default();
+    let rotation_x = rotation_x_limit(&asset_type);
+    for value in draft.position.iter_mut() {
+        *value = value.clamp(-POSITION_LIMIT, POSITION_LIMIT);
+    }
+    for (index, value) in draft.rotation.iter_mut().enumerate() {
+        let limit = if index == 0 { rotation_x } else { ROTATION_LIMIT };
+        *value = value.clamp(-limit, limit);
+    }
+    draft.scale = draft.scale.clamp(SCALE_MIN, SCALE_MAX);
     let saved_values = bundle
         .adjustments
         .iter()
@@ -375,7 +399,7 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
         ui.horizontal(|ui| {
             for (axis, slot) in ["x", "y", "z"].into_iter().zip(draft.position.iter_mut()) {
                 ui.add(
-                    egui::Slider::new(slot, -5.0..=5.0)
+                    egui::Slider::new(slot, -POSITION_LIMIT..=POSITION_LIMIT)
                         .text(axis)
                         .step_by(0.01)
                         .fixed_decimals(2),
@@ -386,14 +410,14 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
         ui.label(RichText::new("Rotation (degrees)").size(11.5).color(MUTED));
         ui.horizontal(|ui| {
             ui.add(
-                egui::Slider::new(&mut draft.rotation[0], -180.0..=180.0)
+                egui::Slider::new(&mut draft.rotation[0], -rotation_x..=rotation_x)
                     .text("x")
                     .step_by(1.0)
                     .fixed_decimals(0),
             );
             for (axis, slot) in ["y", "z"].into_iter().zip(draft.rotation[1..].iter_mut()) {
                 ui.add(
-                    egui::Slider::new(slot, -180.0..=180.0)
+                    egui::Slider::new(slot, -ROTATION_LIMIT..=ROTATION_LIMIT)
                         .text(axis)
                         .step_by(1.0)
                         .fixed_decimals(0),
@@ -404,7 +428,7 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
         ui.label(RichText::new("Size").size(11.5).color(MUTED));
         ui.horizontal(|ui| {
             ui.add(
-                egui::Slider::new(&mut draft.scale, 0.1..=10.0)
+                egui::Slider::new(&mut draft.scale, SCALE_MIN..=SCALE_MAX)
                     .step_by(0.01)
                     .fixed_decimals(2),
             );
@@ -460,9 +484,21 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
     }
 }
 
-/// The kinds the site lets you adjust: hats and the accessory slots.
+/// The kinds the site lets you adjust: hats and face, neck, shoulder, front and
+/// back accessories. Hair and waist accessories are no longer adjustable.
 fn is_adjustable(asset_type: &str) -> bool {
-    asset_type == "Hat" || asset_type.ends_with("Accessory")
+    matches!(
+        models::asset_type_id(asset_type),
+        Some(8 | 42 | 43 | 44 | 45 | 46)
+    )
+}
+
+/// Front and back accessories turn 25 degrees on x; the rest turn 45.
+fn rotation_x_limit(asset_type: &str) -> f64 {
+    match models::asset_type_id(asset_type) {
+        Some(45 | 46) => ROTATION_X_FRONT_BACK,
+        _ => ROTATION_LIMIT,
+    }
 }
 
 struct BodyPart {

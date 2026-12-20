@@ -802,7 +802,7 @@ pub struct AccessoryAdjustment {
     pub position: [f64; 3],
     /// Degrees, -45 to 45 (25 on x for a front or back accessory).
     pub rotation: [f64; 3],
-    /// Size multiplier, 0.7 to 1.3; the site keeps all three axes equal (1 = normal).
+    /// Size multiplier, 0.75 to 1.2; the site keeps all three axes equal (1 = normal).
     pub scale: [f64; 3],
 }
 
