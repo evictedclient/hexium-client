@@ -22,7 +22,6 @@ pub fn ago(time: u64) -> String {
 
 pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     h1(ui, "Market");
-    muted(ui, "From Heximons: staff value changes, sales as they happen, trade ads and the richest players.");
     ui.add_space(8.0);
 
     let mut refresh = false;

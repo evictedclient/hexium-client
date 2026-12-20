@@ -7,7 +7,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_groups();
 
     h1(ui, "Groups");
-    muted(ui, "The groups you belong to. Open one for its roles and wall.");
     ui.add_space(8.0);
 
     match app.groups.data.clone() {

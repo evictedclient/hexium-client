@@ -144,7 +144,6 @@ fn recent(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     let rows: Vec<Listing> = app.resale.state.lock().unwrap().recent.iter().cloned().collect();
     ui::eyebrow(ui, "What it has priced");
     if rows.is_empty() {
-        muted(ui, "Nothing yet. Prices the bot sets show up here.");
         return;
     }
     let mut open_item: Option<(u64, String)> = None;
@@ -185,7 +184,6 @@ fn log(app: &mut App, ui: &mut Ui) {
         app.resale.state.lock().unwrap().log.iter().take(80).cloned().collect();
     ui::eyebrow(ui, "What it has done");
     if lines.is_empty() {
-        muted(ui, "Nothing yet.");
         return;
     }
     for line in lines {

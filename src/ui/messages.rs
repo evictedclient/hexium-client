@@ -9,7 +9,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_messages();
 
     h1(ui, "Messages");
-    muted(ui, "Your inbox. Reply, archive or mark things read here; start a new message from someone's profile.");
     ui.add_space(8.0);
 
     let current = app.messages_tab();

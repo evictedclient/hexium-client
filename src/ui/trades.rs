@@ -9,7 +9,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_trades();
 
     h1(ui, "Trades");
-    muted(ui, "Offers you have sent and received. Open an inbound offer to accept or decline it.");
     ui.add_space(8.0);
 
     let current = app.trades_tab();

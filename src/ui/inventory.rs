@@ -8,7 +8,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_purchases();
 
     h1(ui, "Inventory");
-    muted(ui, "Everything you own, collectibles first. Open a collectible to sell it.");
     ui.add_space(8.0);
 
     match app.inventory.data.clone() {

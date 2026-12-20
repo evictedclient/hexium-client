@@ -10,10 +10,6 @@ use crate::ui::{self, accent, failed, muted, waiting, Ctx, GOLD, GREEN, MUTED};
 /// The Trade helpers screen in the side menu.
 pub fn screen(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     ui::h1(ui, "Trade helpers");
-    muted(
-        ui,
-        "Say what you want, build an offer (or let Suggest match it by value), then trade one owner or mass-send to several.",
-    );
     ui.add_space(8.0);
     show(app, cx, ui);
 }
@@ -39,9 +35,6 @@ fn want(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     let mut remove: Option<u64> = None;
     let mut open_item: Option<(u64, String)> = None;
     ui.horizontal_wrapped(|ui| {
-        if app.trades.helper.wanted.is_empty() {
-            muted(ui, "Nothing yet — search below.");
-        }
         for (asset, name) in app.trades.helper.wanted.clone() {
             let value = app.values.get(asset).map(|item| item.value).unwrap_or(0);
             egui::Frame::none()
@@ -295,7 +288,7 @@ fn owners(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         }
         Load::Err(error) => failed(ui, &format!("Could not find owners: {error}")),
         Load::Busy => waiting(ui, "owners"),
-        Load::Idle => muted(ui, "Pick what you want, then find who owns it."),
+        Load::Idle => {},
     }
 }
 
@@ -303,7 +296,6 @@ fn owners(app: &mut App, cx: &Ctx, ui: &mut Ui) {
 fn own_values(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     ui::eyebrow(ui, "Your values");
     if app.cfg.value_overrides.is_empty() {
-        muted(ui, "None yet. Set one from a limited's details in the Catalog; it replaces Heximons' value (or adds one) everywhere.");
         return;
     }
     let mut change: Option<(u64, String, Option<u64>)> = None;
@@ -343,10 +335,6 @@ fn own_values(app: &mut App, cx: &Ctx, ui: &mut Ui) {
 /// player (their items adding up to the range), for you to review and send.
 fn range_send(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     ui::eyebrow(ui, "4 · Or ask for a value range");
-    muted(
-        ui,
-        "Uses your offer from step 2. Finds players with valued limiteds around the range and, for each, the combination of up to four of their items that adds up to it. Nothing is sent until you review the list and confirm.",
-    );
     let generating = matches!(app.trades.helper.proposals, Load::Busy);
     let running = app.mass.as_ref().is_some_and(|mass| mass.running);
     ui.horizontal(|ui| {
@@ -410,15 +398,6 @@ fn range_send(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         ui.add_enabled(can_down, egui::Checkbox::new(&mut app.trades.helper.range_downgrade, "Downgrade"))
             .on_hover_text("More items back than you give, each worth less than your best (e.g. 1 big item for several smaller ones).")
             .on_disabled_hover_text("Needs 1 to 3 items in your offer (a side holds at most 4).");
-        muted(
-            ui,
-            match (app.trades.helper.range_upgrade, app.trades.helper.range_downgrade) {
-                (false, false) => "Neither ticked: any trade in the range.",
-                (true, false) => "Only upgrades.",
-                (false, true) => "Only downgrades.",
-                (true, true) => "Upgrades or downgrades, no even swaps.",
-            },
-        );
     });
     if app.trades.helper.give.is_empty() {
         muted(ui, "Pick what you offer in step 2 first.");
@@ -553,7 +532,7 @@ fn range_send(app: &mut App, cx: &Ctx, ui: &mut Ui) {
 /// Which players the helpers pick: filters and order (saved; 0 = off).
 pub fn who(app: &mut App, ui: &mut Ui) {
     ui::eyebrow(ui, "Who to send to");
-    muted(ui, "Applies to Find owners, mass send and value-range trades. 0 turns a filter off.");
+    muted(ui, "0 = off");
     let mut filters = app.cfg.player_filters;
     let number = |ui: &mut Ui, value: &mut u32, label: &str, unit: &str| -> bool {
         ui.horizontal(|ui| {
@@ -645,9 +624,6 @@ fn preview(app: &App, cx: &Ctx, ui: &mut Ui, focus: Option<usize>, open_item: &m
         let give_rap: u64 = copies.iter().map(|item| item.rap).sum();
 
         ui.label(RichText::new("You give").font(ui::semibold(13.0)));
-        if copies.is_empty() && robux == 0 {
-            muted(ui, "Nothing yet: pick items in step 2.");
-        }
         for item in &copies {
             row(ui, cx, item.id, &item.name, app.values.value_or(item.id, item.rap), open_item);
         }
@@ -684,7 +660,6 @@ fn preview(app: &App, cx: &Ctx, ui: &mut Ui, focus: Option<usize>, open_item: &m
                     ui::analyze::Side { rap: get_rap, value: proposal.total, robux: 0 },
                     &[],
                 );
-                muted(ui, "Hover a trade on the left to preview it.");
             }
             None => {
                 ui.label(RichText::new("You get").font(ui::semibold(13.0)));
@@ -703,7 +678,7 @@ fn preview(app: &App, cx: &Ctx, ui: &mut Ui, focus: Option<usize>, open_item: &m
                             ),
                         );
                     }
-                    _ => muted(ui, "Set a range, then generate trades to preview them here."),
+                    _ => {},
                 }
             }
         }

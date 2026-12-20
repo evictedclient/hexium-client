@@ -5,3 +5,14 @@
 
 # Portable builds.
 /dist
+
+# Local credentials
+.env
+.env.*
+cookie*.json
+cookie*.txt
+client_secret*.json
+token*.json
+token*.pickle
+*.pem
+*.key

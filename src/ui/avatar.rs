@@ -202,10 +202,6 @@ const WEAR_GROUPS: &[(&str, &[(u64, &str)])] = &[
 /// items of that kind and toggle each one. All of it goes through one write.
 fn wardrobe(app: &mut App, cx: &Ctx, ui: &mut Ui, bundle: &models::AvatarBundle) {
     h2(ui, "Wear or take off");
-    muted(
-        ui,
-        "Pick a kind, then wear or take off anything you own of that kind. The site's limits apply: 3 hair, 8 other accessories, 8 emotes, and one of each other slot.",
-    );
     ui.add_space(4.0);
 
     let mut pick: Option<u64> = None;
@@ -331,10 +327,6 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
     }
 
     h2(ui, "Accessory adjustment");
-    muted(
-        ui,
-        "Move, turn or resize a worn accessory. The sliders are not capped by the site's limits (move 0.5, turn 45, size 70-130%). A dot marks one you have already adjusted.",
-    );
     ui.add_space(4.0);
 
     let open = app.avatar.adjust.as_ref().map(|draft| draft.asset_id);

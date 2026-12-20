@@ -217,7 +217,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
                 app.stop_typing();
             }
         }
-        muted(ui, "While on, the other person sees a typing indicator as you write, the same as on the site.");
         ui.add_space(6.0);
         if ui
             .checkbox(&mut app.cfg.chat_notifications, "Desktop notifications for new chat messages")
@@ -225,7 +224,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
         {
             app.cfg.save();
         }
-        muted(ui, "Shown when a message arrives while the client is in the background or you are on another screen or chat. Needs the live connection.");
         ui.add_space(6.0);
         if ui
             .checkbox(&mut app.cfg.close_to_tray, "Close to tray")
@@ -265,7 +263,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
         if ui.checkbox(&mut at_sign_in, "Open at sign-in").changed() {
             app.set_autostart(at_sign_in);
         }
-        muted(ui, "Starts the client hidden in the tray when you log into Windows, so notifications arrive without opening it.");
         if app.autostart == crate::autostart::State::DisabledInTaskManager {
             ui.label(
                 RichText::new("Switched off in Task Manager > Startup apps. Turn it back on there for it to run.")
@@ -345,18 +342,4 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
     });
 
     ui.add_space(10.0);
-    muted(
-        ui,
-        "Not wired yet: catalog purchases and Robux in trades. Those are write paths the capture \
-         never exercised, so this client stops at reading. Toy Store boxes are bought through \
-         the site's own toys/v1/buy route, after a confirmation that shows the total price.",
-    );
-    muted(
-        ui,
-        "“Open on hexium.wtf” hands the page to your browser rather than guessing a launch URI.",
-    );
-    muted(
-        ui,
-        "Writes so far: follow and unfollow, friend requests (send, accept, decline) and unfriending, favourites, your status and description, game votes, message read state and archiving, sending private messages and replies, chat messages, accepting, declining or countering inbound trades, sending new trades, listing collectibles for sale, and buying Toy Store boxes. Each one asks for confirmation before anything is sent.",
-    );
 }

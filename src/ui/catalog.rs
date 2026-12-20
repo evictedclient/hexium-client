@@ -214,11 +214,6 @@ pub fn dock(app: &mut App, cx: &Ctx, ctx: &egui::Context) {
                 }
                 Load::Err(error) => {
                     failed(ui, &error);
-                    muted(
-                        ui,
-                        "This is the one POST in the client. It needs a valid CSRF token, so a \
-                         stale session shows up here first.",
-                    );
                 }
                 _ => waiting(ui, "item details"),
             });
@@ -390,7 +385,6 @@ fn watchlist(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             ui::eyebrow(ui, "Watchlist");
-            muted(ui, "You get a notification when the cheapest copy reaches your price.");
         });
         ui.add_space(2.0);
         for item in app.cfg.watchlist.clone() {
@@ -438,10 +432,6 @@ fn deals(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     if app.catalog.deal_min <= 0.0 {
         app.catalog.deal_min = 20.0;
     }
-    muted(
-        ui,
-        "Cheapest listing against value (the Heximons staff value, otherwise RAP). The top rows are checked against hexium.wtf's live prices.",
-    );
     ui.horizontal(|ui| {
         ui.label("At least");
         ui.add(egui::Slider::new(&mut app.catalog.deal_min, 5.0..=80.0).suffix("% off").step_by(5.0));

@@ -13,10 +13,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_toy_recent();
 
     h1(ui, "Toy Store");
-    muted(
-        ui,
-        "Boxes with random items. Each box shows its price, the odds and what you already own.",
-    );
     ui.add_space(8.0);
 
     receipt(app, cx, ui);

@@ -200,7 +200,6 @@ fn settings_left(app: &mut App, ui: &mut Ui) {
     });
     ui.checkbox(&mut bot.use_best_price, "Cap values at the cheapest listing")
         .on_hover_text("An item anyone can buy for less than its value is worth that much.");
-    muted(ui, "Trades below show the adjusted values; hover an item to see why it moved.");
 }
 
 /// One kind of new trade: on/off, its gain range, its item limit.
@@ -316,7 +315,6 @@ fn review(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         }
     });
     if queue.is_empty() {
-        muted(ui, "Nothing yet. Trades the bot finds show up here.");
         return;
     }
     let mut profile: Option<u64> = None;
@@ -387,7 +385,6 @@ fn log(app: &mut App, ui: &mut Ui) {
     let lines: Vec<bot::LogLine> = app.bot.state.lock().unwrap().log.iter().take(80).cloned().collect();
     ui::eyebrow(ui, "What it has done");
     if lines.is_empty() {
-        muted(ui, "Nothing yet.");
         return;
     }
     for line in lines {
@@ -409,12 +406,7 @@ fn log(app: &mut App, ui: &mut Ui) {
 fn accepts(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     let list: Vec<bot::Acceptable> = app.bot.state.lock().unwrap().accept.clone();
     ui::eyebrow(ui, &format!("Trades worth accepting ({})", list.len()));
-    muted(
-        ui,
-        "Inbound trades at or above your lowest gain, at adjusted values. Opening one shows it in Trades; accepting or declining stays with you.",
-    );
     if list.is_empty() {
-        muted(ui, "Nothing yet. The bot adds a trade here when one is worth taking.");
         return;
     }
     let mut profile: Option<u64> = None;

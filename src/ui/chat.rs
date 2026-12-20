@@ -22,7 +22,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         ui.add_space(10.0);
         hub_badge(ui, app.chat.hub.as_ref());
     });
-    muted(ui, "Conversations with your friends. New messages show up as they arrive.");
     ui.add_space(10.0);
 
     let bundle = match app.chat.list.clone() {
