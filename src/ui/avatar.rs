@@ -317,14 +317,14 @@ fn wardrobe(app: &mut App, cx: &Ctx, ui: &mut Ui, bundle: &models::AvatarBundle)
 }
 
 /// Accessory adjustment: pick a worn hat or accessory, move / turn / size it with
-/// sliders inside the site's own limits, then save it to the account.
+/// sliders wider than the site's own limits, then save it to the account.
 fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
-    let adjustable: Vec<(u64, String, String)> = bundle
+    let adjustable: Vec<(u64, String)> = bundle
         .data
         .assets
         .iter()
         .filter(|asset| is_adjustable(&asset.asset_type))
-        .map(|asset| (asset.id, asset.name.clone(), asset.asset_type.clone()))
+        .map(|asset| (asset.id, asset.name.clone()))
         .collect();
     if adjustable.is_empty() {
         return;
@@ -333,14 +333,14 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
     h2(ui, "Accessory adjustment");
     muted(
         ui,
-        "Move, turn or resize a worn accessory. The site applies the same limits, and a dot marks one you have already adjusted.",
+        "Move, turn or resize a worn accessory. The sliders are not capped by the site's limits (move 0.5, turn 45, size 70-130%). A dot marks one you have already adjusted.",
     );
     ui.add_space(4.0);
 
     let open = app.avatar.adjust.as_ref().map(|draft| draft.asset_id);
-    let mut choose: Option<(u64, String, String)> = None;
+    let mut choose: Option<(u64, String)> = None;
     ui.horizontal_wrapped(|ui| {
-        for (id, name, asset_type) in &adjustable {
+        for (id, name) in &adjustable {
             let saved = bundle
                 .adjustments
                 .iter()
@@ -354,15 +354,15 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
                 .selectable_label(open == Some(*id), RichText::new(label).size(12.5))
                 .clicked()
             {
-                choose = Some((*id, name.clone(), asset_type.clone()));
+                choose = Some((*id, name.clone()));
             }
         }
     });
-    if let Some((id, name, asset_type)) = choose {
+    if let Some((id, name)) = choose {
         if open == Some(id) {
             app.avatar.adjust = None;
         } else {
-            app.adjust_accessory(id, &asset_type, &name);
+            app.adjust_accessory(id, &name);
         }
     }
 
@@ -379,11 +379,6 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
             ..Default::default()
         });
 
-    let turn = if matches!(draft.asset_type.as_str(), "Front Accessory" | "Back Accessory") {
-        25.0
-    } else {
-        45.0
-    };
     let (mut save, mut reset, mut close) = (false, false, false);
 
     ui::tile(ui, 470.0, |ui| {
@@ -401,7 +396,7 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
         ui.horizontal(|ui| {
             for (axis, slot) in ["x", "y", "z"].into_iter().zip(draft.position.iter_mut()) {
                 ui.add(
-                    egui::Slider::new(slot, -0.5..=0.5)
+                    egui::Slider::new(slot, -5.0..=5.0)
                         .text(axis)
                         .step_by(0.01)
                         .fixed_decimals(2),
@@ -412,14 +407,14 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
         ui.label(RichText::new("Rotation (degrees)").size(11.5).color(MUTED));
         ui.horizontal(|ui| {
             ui.add(
-                egui::Slider::new(&mut draft.rotation[0], -turn..=turn)
+                egui::Slider::new(&mut draft.rotation[0], -180.0..=180.0)
                     .text("x")
                     .step_by(1.0)
                     .fixed_decimals(0),
             );
             for (axis, slot) in ["y", "z"].into_iter().zip(draft.rotation[1..].iter_mut()) {
                 ui.add(
-                    egui::Slider::new(slot, -45.0..=45.0)
+                    egui::Slider::new(slot, -180.0..=180.0)
                         .text(axis)
                         .step_by(1.0)
                         .fixed_decimals(0),
@@ -430,7 +425,7 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
         ui.label(RichText::new("Size").size(11.5).color(MUTED));
         ui.horizontal(|ui| {
             ui.add(
-                egui::Slider::new(&mut draft.scale, 0.7..=1.3)
+                egui::Slider::new(&mut draft.scale, 0.1..=10.0)
                     .step_by(0.01)
                     .fixed_decimals(2),
             );

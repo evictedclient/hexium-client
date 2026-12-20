@@ -919,8 +919,6 @@ pub struct ToyReceiptView {
 pub struct AdjustDraft {
     pub asset_id: u64,
     pub name: String,
-    /// "Hat", "Front Accessory" and so on; it sets the rotation limit.
-    pub asset_type: String,
     pub position: [f64; 3],
     pub rotation: [f64; 3],
     /// One multiplier for all three axes, as the site keeps them equal.
@@ -1733,7 +1731,7 @@ impl App {
     }
 
     /// Opens the adjustment editor for one worn accessory, at its saved values.
-    pub fn adjust_accessory(&mut self, asset_id: u64, asset_type: &str, name: &str) {
+    pub fn adjust_accessory(&mut self, asset_id: u64, name: &str) {
         let saved = self
             .avatar
             .data
@@ -1752,7 +1750,6 @@ impl App {
         self.avatar.adjust = Some(AdjustDraft {
             asset_id,
             name: name.to_string(),
-            asset_type: asset_type.to_string(),
             position: saved.position,
             rotation: saved.rotation,
             scale: saved.scale[0],
