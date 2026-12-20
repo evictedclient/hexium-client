@@ -1289,6 +1289,89 @@ pub fn toy_recent(value: &Value) -> ToyRecentPage {
     }
 }
 
+/// The signed-in user's referral code and signup stats, as
+/// `GET develop/v1/referrals/me` returns it. `code` is empty when the account
+/// has not claimed a code yet.
+#[derive(Debug, Clone, Default)]
+pub struct ReferralInfo {
+    pub code: String,
+    /// False when the site switched the code off; new signups cannot use it.
+    pub is_active: bool,
+    /// How many players signed up with the code.
+    pub signups: u64,
+    /// Robux earned from the code so far.
+    pub earned_robux: u64,
+    /// Robux you get for each new signup.
+    pub reward_robux: u64,
+    /// Robux the new user gets for signing up with the code.
+    pub signup_bonus_robux: u64,
+    pub recent: Vec<ReferralSignup>,
+}
+
+impl ReferralInfo {
+    pub fn from_value(value: &Value) -> Self {
+        Self {
+            code: str_at(value, "code"),
+            is_active: value
+                .get("isActive")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            signups: num_at(value, "signups"),
+            earned_robux: num_at(value, "earnedRobux"),
+            reward_robux: num_at(value, "rewardRobux"),
+            signup_bonus_robux: num_at(value, "signupBonusRobux"),
+            recent: first_array(value, &["recent"])
+                .iter()
+                .map(ReferralSignup::from_value)
+                .filter(|signup| signup.user_id != 0 || !signup.username.is_empty())
+                .collect(),
+        }
+    }
+}
+
+/// One player who signed up with your referral code.
+#[derive(Debug, Clone, Default)]
+pub struct ReferralSignup {
+    pub user_id: u64,
+    pub username: String,
+    /// As the site sends it, e.g. `2026-12-20T19:00:00.000Z`.
+    pub joined_at: String,
+    /// Robux you earned from this signup.
+    pub reward_robux: u64,
+}
+
+impl ReferralSignup {
+    pub fn from_value(value: &Value) -> Self {
+        Self {
+            user_id: num_at(value, "userId"),
+            username: str_at(value, "username"),
+            joined_at: str_at(value, "joinedAt"),
+            reward_robux: num_at(value, "rewardRobux"),
+        }
+    }
+}
+
+/// The me body: `{ data: {...} }`, or the inner object itself.
+pub fn referral_info(value: &Value) -> ReferralInfo {
+    ReferralInfo::from_value(value.get("data").unwrap_or(value))
+}
+
+/// The code a create call saved: `data.code`, `data` as text, or `code` at the top.
+pub fn referral_created_code(value: &Value) -> String {
+    let data = value.get("data").unwrap_or(value);
+    match data {
+        Value::String(text) => text.trim().to_string(),
+        _ => {
+            let code = str_at(data, "code");
+            if code.is_empty() {
+                str_at(value, "code")
+            } else {
+                code
+            }
+        }
+    }
+}
+
 /// One entry of `avatar/v1/avatar-rules` `bodyColorsPalette`.
 #[derive(Debug, Clone, Default)]
 pub struct PaletteColour {
@@ -2227,5 +2310,42 @@ mod toys_tests {
         assert_eq!(page.items[0].asset_id, 202);
         assert_eq!(page.items[0].username, "someone");
         assert_eq!(page.items[0].slug, "starter");
+    }
+}
+
+#[cfg(test)]
+mod referral_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_referral_shape() {
+        let value: Value = serde_json::from_str(
+            r#"{"data":{"code":"HEX","isActive":true,"signups":2,"earnedRobux":50,"rewardRobux":25,"signupBonusRobux":100,
+                "recent":[{"userId":7,"username":"bob","joinedAt":"2026-12-20T10:00:00.000Z","rewardRobux":25}]}}"#,
+        )
+        .unwrap();
+        let info = referral_info(&value);
+        assert_eq!(info.code, "HEX");
+        assert!(info.is_active);
+        assert_eq!((info.signups, info.earned_robux), (2, 50));
+        assert_eq!((info.reward_robux, info.signup_bonus_robux), (25, 100));
+        assert_eq!(info.recent.len(), 1);
+        assert_eq!(info.recent[0].user_id, 7);
+        assert_eq!(info.recent[0].username, "bob");
+        assert_eq!(info.recent[0].reward_robux, 25);
+
+        // No code yet: the page shows the create form.
+        let fresh: Value = serde_json::from_str(r#"{"data":{"code":null}}"#).unwrap();
+        assert!(referral_info(&fresh).code.is_empty());
+        // isActive missing is treated as on rather than disabled.
+        assert!(referral_info(&fresh).is_active);
+    }
+
+    #[test]
+    fn reads_the_created_code() {
+        let value: Value = serde_json::from_str(r#"{"data":{"code":"HEX"}}"#).unwrap();
+        assert_eq!(referral_created_code(&value), "HEX");
+        let bare: Value = serde_json::from_str(r#"{"data":"HEX"}"#).unwrap();
+        assert_eq!(referral_created_code(&bare), "HEX");
     }
 }

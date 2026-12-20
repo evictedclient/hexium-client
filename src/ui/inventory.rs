@@ -66,32 +66,14 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
             };
             if let Some(stats) = tracked {
                 h2(ui, "Value over time");
-                let since = stats.points.first().map(|point| ui::chart::short_date((point.time / 86_400) as i64));
-                muted(
-                    ui,
-                    &format!(
-                        "From Heximons, since {} · gold is value, the accent line is RAP. Hover for any point.",
-                        since.unwrap_or_default()
-                    ),
-                );
                 ui::chart::ranged_history(ui, &stats.points, 170.0, &mut app.chart_range);
             } else if !app.value_history.is_empty() {
                 h2(ui, "Value over time");
-                muted(
-                    ui,
-                    &if app.value_history.len() == 1 {
-                        "Recorded once a day while the client is open; the line fills in over the coming days.".to_string()
-                    } else {
-                        format!("{} days recorded · gold is Heximons value, the accent line is RAP.", app.value_history.len())
-                    },
-                );
                 ui::chart::history(ui, &app.value_history);
             }
 
             h2(ui, "Collectibles");
-            if bundle.collectibles.is_empty() {
-                muted(ui, "No collectibles yet.");
-            } else {
+            if !bundle.collectibles.is_empty() {
                 let mut open: Option<(crate::api::models::Collectible, Option<String>)> = None;
                 // Purchases matched to copies once for the whole inventory.
                 let paid_map = match &app.purchases {
@@ -159,13 +141,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
             }
 
             h2(ui, "Owned asset ids");
-            muted(
-                ui,
-                &format!(
-                    "{} ids cached from owned-asset-ids; the first 80 are listed.",
-                    bundle.owned.len()
-                ),
-            );
             ui::wrap(ui, |ui| {
                 for id in bundle.owned.iter().take(80) {
                     ui.label(RichText::new(id.to_string()).monospace().size(10.5));
@@ -304,7 +279,6 @@ pub fn resale_window(app: &mut App, cx: &Ctx, ctx: &egui::Context) {
                     }
                 }
             });
-            muted(ui, "You confirm on the next step.");
         });
 
     if let Some(resale) = app.inventory.resale.as_mut() {

@@ -24,6 +24,7 @@ pub mod messages;
 pub mod money;
 pub mod player_card;
 pub mod profile;
+pub mod referrals;
 pub mod resale;
 pub mod settings;
 pub mod toy_store;
@@ -871,6 +872,7 @@ pub fn chrome(app: &mut App, cx: &Ctx, ctx: &egui::Context) {
                                 View::Resale => resale::show(app, cx, ui),
                                 View::Trades => trades::show(app, cx, ui),
                                 View::Toys => toy_store::show(app, cx, ui),
+                                View::Referrals => referrals::show(app, cx, ui),
                                 View::Settings => settings::show(app, cx, ui),
                                 View::Clothing => clothing_uploader::show(app, cx, ui),
                             }
@@ -947,7 +949,7 @@ pub const NAV_GROUPS: [(&str, &[View]); 5] = [
     ("", &[View::Home]),
     ("You", &[View::Profile, View::Avatar, View::Inventory, View::Money]),
     ("Play", &[View::Games, View::Catalog, View::Market, View::Toys]),
-    ("Social", &[View::Friends, View::Chat, View::Messages, View::Trades, View::Helpers, View::Bot, View::Resale, View::Groups]),
+    ("Social", &[View::Friends, View::Chat, View::Messages, View::Trades, View::Helpers, View::Bot, View::Resale, View::Groups, View::Referrals]),
     ("App", &[View::Settings, View::Clothing]),
 ];
 

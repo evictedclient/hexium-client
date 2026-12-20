@@ -41,9 +41,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
 
     match app.trades.data.clone() {
         Load::Ready(page) => {
-            if page.items.is_empty() {
-                muted(ui, "No trades in this tab.");
-            } else {
+            if !page.items.is_empty() {
                 muted(ui, &format!("{} trade(s) loaded", page.items.len()));
                 ui.add_space(4.0);
                 // Measured once, so the rows do not creep wider one by one.
@@ -90,8 +88,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                     if ui.button("Load more").clicked() {
                         app.load_more_trades();
                     }
-                } else {
-                    muted(ui, "End of the list.");
                 }
                 if let Some(error) = &app.trades.more_error {
                     failed(ui, error);
@@ -343,7 +339,6 @@ fn detail_body(
                             (give.robux, get.robux),
                         );
                     }
-                    muted(ui, "You confirm on the next step.");
                 });
             }
         }
@@ -382,7 +377,6 @@ fn stats(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     match app.trades.stats.clone() {
         Load::Ready(stats) => {
             if stats.rows.is_empty() {
-                muted(ui, "No completed trades yet.");
                 return;
             }
             let total_value: i64 = stats.rows.iter().map(|row| row.gain_value).sum();
@@ -396,7 +390,6 @@ fn stats(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                 let won = stats.rows.iter().filter(|row| row.gain_value > 0).count();
                 ui::stat(ui, "WON", &format!("{won} of {}", stats.rows.len()), ui::accent());
             });
-            muted(ui, "What you got minus what you gave, at today's values (RAP where Heximons has none), Robux included.");
             let best = stats.rows.iter().max_by_key(|row| row.gain_value);
             let worst = stats.rows.iter().min_by_key(|row| row.gain_value);
             if let (Some(best), Some(worst)) = (best, worst) {

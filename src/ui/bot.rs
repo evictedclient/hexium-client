@@ -7,15 +7,11 @@ use eframe::egui::{self, RichText, Ui};
 
 use crate::app::{App, TradeKind, MASS_MIN_GAP};
 use crate::bot::{self, BotTrade, LogKind};
-use crate::config::Split;
+use crate::config::{NoSend, Split};
 use crate::ui::{self, accent, muted, Ctx, DANGER, GOLD, GREEN, MUTED};
 
 pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     ui::h1(ui, "Trade bot");
-    muted(
-        ui,
-        "Runs in the background while the app is open (also when it is hidden in the tray): makes upgrades and downgrades from your items, counters inbound trades below your bar, and sends them one at a time.",
-    );
     ui.add_space(8.0);
     // Filters can change on the Trade helpers screen too.
     app.sync_bot();
@@ -33,6 +29,8 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     ui.add_space(10.0);
     egui::CollapsingHeader::new(RichText::new("Who to send to").strong()).id_salt("bot-who").show(ui, |ui| {
         ui::helpers::who(app, ui);
+        ui.add_space(8.0);
+        no_send(app, cx, ui);
     });
     ui.add_space(10.0);
     review(app, cx, ui);
@@ -134,9 +132,6 @@ fn settings_left(app: &mut App, ui: &mut Ui) {
         .on_hover_text("Inbound trades already at or above your lowest gain (Other trades and counters) are pointed out under the log for you to accept; the bot never accepts or declines.");
     ui.checkbox(&mut bot.counter_only, "Counter only")
         .on_hover_text("Reads inbound trades and nothing else. Counters are put together and wait in the review list for you to send, no new trades are found, and the bot sends nothing on its own.");
-    if counter_only {
-        muted(ui, "Counter only: counters wait in the list above; nothing goes out until you press Send.");
-    }
     ui.add_space(6.0);
     kind(ui, "Upgrades", "Give two or more items for fewer, better ones.", "Most items I give", &mut bot.upgrades);
     ui.add_space(4.0);
@@ -174,14 +169,6 @@ fn settings_left(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         gain(ui, &mut bot.min_gain, &mut bot.max_gain);
     });
-    muted(
-        ui,
-        match (bot.upgrades.on, bot.downgrades.on) {
-            (false, false) => "Neither kind is on: new trades are any trade in this range.",
-            (true, true) => "Each round finds both kinds, split as above. This range is for counters.",
-            _ => "This range is for counters.",
-        },
-    );
     ui.add_space(6.0);
     ui::eyebrow(ui, "How it values items");
     ui.checkbox(&mut bot.adjust, "Move values for demand, sales and price trend").on_hover_text(
@@ -195,7 +182,6 @@ fn settings_left(app: &mut App, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.label("Strength");
             ui.add(egui::DragValue::new(&mut bot.adjust_strength).range(0..=300).suffix("%"));
-            muted(ui, "100% as in the tooltip, 200% twice as strong");
         });
     });
     ui.checkbox(&mut bot.use_best_price, "Cap values at the cheapest listing")
@@ -235,9 +221,6 @@ fn settings_right(app: &mut App, cx: &Ctx, ui: &mut Ui) {
             ui.checkbox(&mut bot.auto_send, "Send on its own")
                 .on_hover_text("Off: trades wait below for you to send or skip.");
         });
-        if counter_only {
-            muted(ui, "Off while counter only is on.");
-        }
         egui::Grid::new("bot-sending").num_columns(2).spacing(egui::vec2(12.0, 4.0)).show(ui, |ui| {
             ui.label("At most");
             ui.add(egui::DragValue::new(&mut bot.per_hour).range(1..=u32::MAX).suffix(" trades an hour"));
@@ -267,7 +250,6 @@ fn settings_right(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     }
     items.sort_by(|a, b| b.2.cmp(&a.2));
     if items.is_empty() {
-        muted(ui, "You have no collectibles.");
         return;
     }
     let mut toggle: Option<u64> = None;
@@ -299,6 +281,74 @@ fn settings_right(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     }
 }
 
+/// Players the bot never sends to, added by id or by profile link.
+fn no_send(app: &mut App, cx: &Ctx, ui: &mut Ui) {
+    ui::eyebrow(ui, "Never send to");
+    let field = egui::Id::new("bot-no-send");
+    let mut draft: String = ui.data(|data| data.get_temp::<String>(field).unwrap_or_default());
+    let mut bad = false;
+    ui.horizontal(|ui| {
+        let response = ui.add(
+            egui::TextEdit::singleline(&mut draft)
+                .hint_text("user id or profile link")
+                .desired_width(240.0),
+        );
+        let entered = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        if ui.button("Add").clicked() || entered {
+            match player_id(&draft) {
+                Some(user) => {
+                    if !app.cfg.bot.never_sends_to(user) {
+                        app.cfg.bot.never_send.push(NoSend { user_id: user, name: String::new() });
+                        app.cfg.save();
+                        app.sync_bot();
+                    }
+                    draft.clear();
+                }
+                None => bad = !draft.trim().is_empty(),
+            }
+        }
+    });
+    ui.data_mut(|data| data.insert_temp(field, draft));
+    if bad {
+        muted(ui, "Couldn't read a user id there; paste the id or a link to their profile.");
+    }
+    if app.cfg.bot.never_send.is_empty() {
+        return;
+    }
+    let mut remove: Option<u64> = None;
+    egui::ScrollArea::vertical().id_salt("bot-no-send-list").max_height(140.0).show(ui, |ui| {
+        for player in &app.cfg.bot.never_send {
+            ui.horizontal(|ui| {
+                let label = if player.name.is_empty() {
+                    format!("User {}", player.user_id)
+                } else {
+                    format!("{} ({})", player.name, player.user_id)
+                };
+                ui::player_card::link(ui, cx, player.user_id, RichText::new(label).size(12.0));
+                if ui.small_button("Remove").clicked() {
+                    remove = Some(player.user_id);
+                }
+            });
+        }
+    });
+    muted(ui, &format!("{} never sent to", app.cfg.bot.never_send.len()));
+    if let Some(user) = remove {
+        app.cfg.bot.never_send.retain(|player| player.user_id != user);
+        app.cfg.save();
+        app.sync_bot();
+    }
+}
+
+/// A user id from what was typed: the id itself, or a link to the profile.
+fn player_id(text: &str) -> Option<u64> {
+    let text = text.trim();
+    let id = match text.split_once("/users/") {
+        Some((_, rest)) => rest.split(|c: char| !c.is_ascii_digit()).next()?,
+        None => text.split(|c: char| !c.is_ascii_digit()).filter(|part| !part.is_empty()).next_back()?,
+    };
+    id.parse::<u64>().ok().filter(|id| *id > 0)
+}
+
 fn review(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     let shared = app.bot.clone();
     let queue: Vec<BotTrade> = shared.state.lock().unwrap().queue.clone();
@@ -319,6 +369,7 @@ fn review(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     }
     let mut profile: Option<u64> = None;
     let mut open_item: Option<(u64, String)> = None;
+    let mut no_send: Option<(u64, String)> = None;
     let width = (ui.available_width() - 16.0).max(320.0);
     for trade in &queue {
         ui::tile(ui, width, |ui| {
@@ -345,6 +396,13 @@ fn review(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                         if ui.small_button("Send").clicked() {
                             shared.approve(trade.id);
                         }
+                        if ui
+                            .small_button("Never send")
+                            .on_hover_text("Add this player to the no-send list and drop their waiting trades.")
+                            .clicked()
+                        {
+                            no_send = Some((trade.partner, trade.name.clone()));
+                        }
                     }
                 });
             });
@@ -357,6 +415,14 @@ fn review(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     }
     if let Some((asset, name)) = open_item {
         app.open_item(asset, &name);
+    }
+    if let Some((user, name)) = no_send {
+        if !app.cfg.bot.never_sends_to(user) {
+            app.cfg.bot.never_send.push(NoSend { user_id: user, name });
+            app.cfg.save();
+            app.sync_bot();
+        }
+        shared.state.lock().unwrap().queue.retain(|trade| trade.partner != user);
     }
 }
 

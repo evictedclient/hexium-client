@@ -11,9 +11,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
 
     match app.groups.data.clone() {
         Load::Ready(bundle) => {
-            if bundle.groups.is_empty() {
-                muted(ui, "You are not in any groups.");
-            } else {
+            if !bundle.groups.is_empty() {
                 ui::wrap(ui, |ui| {
                     for group in &bundle.groups {
                         let icon = bundle.icons.get(&group.id).cloned();
@@ -105,9 +103,6 @@ pub fn dock(app: &mut App, cx: &Ctx, ctx: &egui::Context) {
                     }
 
                     h2(ui, &format!("Wall ({})", detail.wall.len()));
-                    if detail.wall.is_empty() {
-                        muted(ui, "No wall posts.");
-                    }
                     for post in detail.wall.iter().take(10) {
                         ui.horizontal_top(|ui| {
                             let icon = detail.wall_icons.get(&post.poster_id).cloned();

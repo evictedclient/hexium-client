@@ -35,12 +35,13 @@ pub enum View {
     Resale,
     Trades,
     Toys,
+    Referrals,
     Settings,
     Clothing,
 }
 
 impl View {
-    pub const ALL: [View; 19] = [
+    pub const ALL: [View; 20] = [
         View::Home,
         View::Games,
         View::Catalog,
@@ -58,6 +59,7 @@ impl View {
         View::Resale,
         View::Trades,
         View::Toys,
+        View::Referrals,
         View::Settings,
         View::Clothing,
     ];
@@ -81,6 +83,7 @@ impl View {
             View::Resale => "Resale bot",
             View::Trades => "Trades",
             View::Toys => "Toy Store",
+            View::Referrals => "Referrals",
             View::Settings => "Settings",
             View::Clothing => "Clothing upload",
         }
@@ -137,6 +140,8 @@ pub enum Msg {
     ToyRecent(Res<models::ToyRecentPage>),
     /// A Toy Store purchase answered: the receipt, or why not.
     ToyBought(Res<models::ToyReceipt>),
+    /// The signed-in user's referral code, stats and recent signups.
+    Referrals(Res<models::ReferralInfo>),
     Groups(Res<models::GroupsBundle>),
     GroupDetail(Res<models::GroupDetail>),
     Inventory(Res<models::InventoryBundle>),
@@ -303,6 +308,8 @@ pub enum WriteAction {
         revision: u64,
         request_id: String,
     },
+    /// Claim a referral code for your account. One code per account.
+    CreateReferral { code: String },
 }
 
 impl WriteAction {
@@ -322,6 +329,7 @@ impl WriteAction {
                     format!("Buy {count} × \"{name}\"")
                 }
             }
+            WriteAction::CreateReferral { code } => format!("Create code \"{code}\""),
             WriteAction::Follow { follow: true, .. } => "Follow user".to_string(),
             WriteAction::Follow { follow: false, .. } => "Unfollow user".to_string(),
             WriteAction::Favourite { favourite: true, .. } => "Add to favourites".to_string(),
@@ -437,6 +445,9 @@ impl WriteAction {
                     crate::ui::money(*price as i64)
                 )
             }
+            WriteAction::CreateReferral { code } => format!(
+                "Your account will claim the referral code \"{code}\". Each account can have one code. New users can enter it when they sign up. The code cannot be changed in this client."
+            ),
             WriteAction::SetDescription { description } => {
                 if description.trim().is_empty() {
                     "Your profile description will be cleared.".to_string()
@@ -503,6 +514,7 @@ impl WriteAction {
             WriteAction::SetWearing { wear: true, .. } => "Wear",
             WriteAction::SetWearing { wear: false, .. } => "Take off",
             WriteAction::BuyToyBox { .. } => "Buy",
+            WriteAction::CreateReferral { .. } => "Create code",
             WriteAction::MarkRead { read: true, .. } => "Mark read",
             WriteAction::MarkRead { read: false, .. } => "Mark unread",
             WriteAction::Archive { archive: true, .. } => "Archive",
@@ -914,6 +926,14 @@ pub struct ToyReceiptView {
     pub shown: usize,
 }
 
+/// The Referral Codes screen: your code, stats and recent signups.
+#[derive(Default)]
+pub struct ReferralsState {
+    pub data: Load<models::ReferralInfo>,
+    /// The code typed into the create form, before it is sent.
+    pub code_input: String,
+}
+
 /// The sliders for one worn accessory, before they are saved.
 #[derive(Clone)]
 pub struct AdjustDraft {
@@ -1295,6 +1315,7 @@ pub struct App {
     pub profile: ProfileState,
     pub avatar: AvatarState,
     pub toys: ToyStoreState,
+    pub referrals: ReferralsState,
     pub groups: GroupsState,
     pub inventory: InventoryState,
     pub money: MoneyState,
@@ -1396,6 +1417,7 @@ impl App {
             profile: ProfileState::default(),
             avatar: AvatarState::default(),
             toys: ToyStoreState::default(),
+            referrals: ReferralsState::default(),
             groups: GroupsState::default(),
             inventory: InventoryState::default(),
             money: MoneyState::default(),
@@ -1826,6 +1848,22 @@ impl App {
         let api = cx.api.clone();
         cx.spawn(async move {
             Msg::ToyRecent(endpoints::toy_recent(&api).await.map_err(|error| error.to_string()))
+        });
+    }
+
+    /// Loads your referral code, stats and recent signups. Login only.
+    pub fn load_referrals(&mut self) {
+        if !self.referrals.data.is_idle() {
+            return;
+        }
+        if self.me_id().is_none() {
+            return;
+        }
+        self.referrals.data = Load::Busy;
+        let cx = self.cx();
+        let api = cx.api.clone();
+        cx.spawn(async move {
+            Msg::Referrals(endpoints::referral_me(&api).await.map_err(|error| error.to_string()))
         });
     }
 
@@ -3549,6 +3587,9 @@ impl App {
                 WriteAction::SetDescription { description } => {
                     endpoints::set_description(&api, description).await
                 }
+                WriteAction::CreateReferral { code } => {
+                    endpoints::create_referral_code(&api, code).await.map(|_| ())
+                }
                 WriteAction::MarkRead { message_id, read, .. } => {
                     endpoints::set_messages_read(&api, &[*message_id], *read).await
                 }
@@ -3861,6 +3902,12 @@ impl App {
                 // Handled by Msg::ToyBought, which carries the receipt.
                 return;
             }
+            WriteAction::CreateReferral { code } => {
+                self.referrals.data = Load::Idle;
+                self.referrals.code_input.clear();
+                self.load_referrals();
+                format!("Your code \"{code}\" is live!")
+            }
             WriteAction::MassSend { plan } => {
                 self.trade_builder = None;
                 format!("Sending to {} owners, one every {} seconds. Progress is shown at the top.", plan.recipients.len(), plan.gap_secs)
@@ -4134,6 +4181,7 @@ impl App {
                 self.toys.data = Load::Idle;
                 self.toys.recent = Load::Idle;
             }
+            View::Referrals => self.referrals.data = Load::Idle,
             View::Groups => {
                 self.groups.data = Load::Idle;
                 self.groups.detail = Load::Idle;
@@ -4196,6 +4244,7 @@ impl App {
                 self.load_toy_store();
                 self.load_toy_recent();
             }
+            View::Referrals => self.load_referrals(),
             View::Groups => self.load_groups(),
             View::Inventory => self.load_inventory(),
             View::Money => self.load_money(),
@@ -4346,6 +4395,7 @@ impl App {
         self.profile = ProfileState::default();
         self.avatar = AvatarState::default();
         self.toys = ToyStoreState::default();
+        self.referrals = ReferralsState::default();
         self.groups = GroupsState::default();
         self.inventory = InventoryState::default();
         self.money = MoneyState::default();
@@ -4528,6 +4578,7 @@ impl App {
             Msg::ToyStore(result) => self.toys.data = into_load(result),
             Msg::ToyRecent(result) => self.toys.recent = into_load(result),
             Msg::ToyBought(result) => self.finish_toy_buy(result),
+            Msg::Referrals(result) => self.referrals.data = into_load(result),
             Msg::Groups(result) => self.groups.data = into_load(result),
             Msg::GroupDetail(result) => self.groups.detail = into_load(result),
             Msg::Inventory(result) => {

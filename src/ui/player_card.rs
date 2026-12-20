@@ -109,7 +109,6 @@ pub fn show(ui: &mut Ui, cx: &Ctx, user_id: u64) {
             }
         });
     });
-    muted(ui, "Click to open their profile.");
 }
 
 fn line(ui: &mut Ui, label: &str, amount: u64) {

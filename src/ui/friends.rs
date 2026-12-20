@@ -8,7 +8,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_friend_requests();
 
     h1(ui, "Friends");
-    muted(ui, "People you know, and people who want to.");
     ui.add_space(4.0);
 
     h2(ui, "Friend requests");
@@ -16,9 +15,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     let mut open_profile: Option<u64> = None;
     match app.friends.requests.clone() {
         Load::Ready(bundle) => {
-            if bundle.items.is_empty() {
-                muted(ui, "No pending friend requests.");
-            } else {
+            if !bundle.items.is_empty() {
                 ui::wrap(ui, |ui| {
                     for request in &bundle.items {
                         let icon = bundle.icons.get(&request.user_id).cloned();

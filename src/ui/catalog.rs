@@ -8,7 +8,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_catalog();
 
     h1(ui, "Catalog");
-    muted(ui, "Clothing, accessories and collectibles.");
     ui.add_space(8.0);
     watchlist(app, cx, ui);
 
@@ -59,9 +58,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     ui.add_space(8.0);
     match app.catalog.items.clone() {
         Load::Ready(bundle) => {
-            if bundle.items.is_empty() {
-                muted(ui, "Nothing in this category.");
-            } else {
+            if !bundle.items.is_empty() {
                 muted(ui, &format!("{} items loaded", bundle.items.len()));
                 ui.add_space(4.0);
                 ui::wrap(ui, |ui| {
@@ -254,7 +251,6 @@ fn resellers(app: &mut App, cx: &Ctx, ui: &mut Ui, asset: u64) {
         _ => return,
     };
     if page.items.is_empty() {
-        muted(ui, "Nobody is selling a copy right now.");
         return;
     }
 
@@ -448,7 +444,6 @@ fn deals(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     }
     let found = crate::values::deals(&app.values, app.catalog.deal_min, app.catalog.deal_staff_only);
     if found.is_empty() {
-        muted(ui, "Nothing that far below value right now.");
         return;
     }
     muted(ui, &format!("{} deal(s)", found.len()));

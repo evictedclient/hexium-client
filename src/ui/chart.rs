@@ -6,7 +6,7 @@
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Ui};
 
 use crate::api::models::{ResaleData, ResalePoint};
-use crate::ui::{self, accent, muted, GOLD, MUTED};
+use crate::ui::{self, accent, GOLD, MUTED};
 
 const HEIGHT: f32 = 170.0;
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -138,7 +138,6 @@ pub fn show(ui: &mut Ui, data: &ResaleData) {
 /// The chart with a price you are considering drawn across it.
 pub fn show_with_price(ui: &mut Ui, data: &ResaleData, yours: Option<u64>) {
     if data.points.is_empty() {
-        muted(ui, "No sales recorded yet.");
         return;
     }
     let width = ui.available_width().max(260.0);
@@ -370,7 +369,6 @@ pub fn history(ui: &mut Ui, points: &[crate::values::HistoryPoint]) {
 /// taken every few minutes, so a long history is thinned to one per pixel.
 pub fn player_history(ui: &mut Ui, points: &[crate::values::PlayerPoint], height: f32) {
     if points.len() < 2 {
-        muted(ui, "Not enough history yet.");
         return;
     }
     let width = ui.available_width().max(260.0);

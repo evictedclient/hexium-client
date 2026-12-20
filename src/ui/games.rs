@@ -7,7 +7,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_sorts();
 
     h1(ui, "Games");
-    muted(ui, "Find something to play.");
     ui.add_space(8.0);
 
     ui.horizontal(|ui| {
@@ -53,9 +52,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     ui.add_space(8.0);
     match app.games.games.clone() {
         Load::Ready(bundle) => {
-            if bundle.games.is_empty() {
-                muted(ui, "No games here yet.");
-            } else {
+            if !bundle.games.is_empty() {
                 ui::wrap(ui, |ui| {
                     for (index, game) in bundle.games.iter().enumerate() {
                         let icon = bundle
@@ -216,7 +213,7 @@ pub fn dock(app: &mut App, cx: &Ctx, ctx: &egui::Context) {
                                 );
                             }
                             Some(Load::Ready(year)) => {
-                                muted(ui, &format!("Launching the {year} client. It opens in its own window."));
+                                muted(ui, &format!("Launching the {year} client."));
                             }
                             Some(Load::Err(error)) => {
                                 ui.label(RichText::new(error).size(12.0).color(ui::DANGER));
@@ -280,7 +277,6 @@ fn servers(app: &mut App, cx: &Ctx, ui: &mut Ui, place: u64) {
         _ => return,
     };
     if page.servers.is_empty() {
-        muted(ui, "Nobody is playing right now. Play starts a new server.");
         return;
     }
 

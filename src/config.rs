@@ -257,6 +257,15 @@ pub struct ValueOverride {
     pub value: u64,
 }
 
+/// A player the trade bot never sends trades to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoSend {
+    pub user_id: u64,
+    /// Their name, when the screen knew it; empty when only an id was added.
+    #[serde(default)]
+    pub name: String,
+}
+
 /// Filters on the players the trade helpers pick. 0 turns a number off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -371,6 +380,15 @@ pub struct BotConfig {
     pub use_best_price: bool,
     /// Items (asset ids) the bot never gives away.
     pub keep: Vec<u64>,
+    /// Players the bot never sends trades to, counters included.
+    pub never_send: Vec<NoSend>,
+}
+
+impl BotConfig {
+    /// Whether the bot must not send a trade to this player.
+    pub fn never_sends_to(&self, user: u64) -> bool {
+        self.never_send.iter().any(|player| player.user_id == user)
+    }
 }
 
 impl Default for BotConfig {
@@ -396,6 +414,7 @@ impl Default for BotConfig {
             adjust_strength: 100,
             use_best_price: true,
             keep: Vec::new(),
+            never_send: Vec::new(),
         }
     }
 }

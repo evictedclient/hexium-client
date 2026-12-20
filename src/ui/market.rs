@@ -81,7 +81,6 @@ fn changes(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         .take(150)
         .collect();
     if shown.is_empty() {
-        muted(ui, "No changes to show.");
         return;
     }
     let mut open: Option<(u64, String)> = None;
@@ -138,10 +137,9 @@ fn activity(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         .filter(|sale| !app.market.mine_only || mine.contains(&sale.asset_id))
         .collect();
     if shown.is_empty() {
-        muted(ui, "No sales to show.");
         return;
     }
-    muted(ui, "Sale prices are worked out from how far each sale moved the RAP, so they are approximate.");
+    muted(ui, "Estimated prices");
     let mut open: Option<(u64, String)> = None;
     let width = (ui.available_width() - 4.0).max(320.0);
     for sale in shown {
@@ -207,7 +205,6 @@ fn ads(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         .take(120)
         .collect();
     if shown.is_empty() {
-        muted(ui, if app.market.ads_for_me { "No ads asking for items you own right now." } else { "No trade ads." });
         return;
     }
     let mut trade: Option<crate::values::TradeAd> = None;

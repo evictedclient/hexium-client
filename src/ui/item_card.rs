@@ -146,7 +146,6 @@ pub fn show(ui: &mut Ui, cx: &Ctx, asset_id: u64) {
         Card::Ready { sales: Err(_), .. } => muted(ui, "Could not load sales."),
         Card::Ready { sales: Ok(sales), .. } => week(ui, sales),
     }
-    muted(ui, "Click to open its details.");
 }
 
 /// The last seven days: a sparkline, the change in average price and the sales.

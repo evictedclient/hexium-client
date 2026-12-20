@@ -69,13 +69,11 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                     .max_height(height - 36.0)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        let mut shown = 0;
                         for conversation in &bundle.conversations {
                             let label = conversation.label(me);
                             if !needle.is_empty() && !label.to_lowercase().contains(&needle) {
                                 continue;
                             }
-                            shown += 1;
                             let selected = app.chat.target == Some(ChatTarget::Conversation(conversation.id));
                             let typing = typing_in(app, conversation.id).is_some();
                             let icon = conversation
@@ -85,9 +83,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                             if conversation_row(ui, &mut app.thumbs, cx, conversation, &label, icon.as_deref(), me, selected, typing) {
                                 open = Some(ChatTarget::Conversation(conversation.id));
                             }
-                        }
-                        if bundle.conversations.is_empty() {
-                            muted(ui, "No conversations yet.");
                         }
 
                         let friends: Vec<_> = bundle
@@ -103,7 +98,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                             ui.add_space(10.0);
                             ui::eyebrow(ui, "Start a chat");
                             for friend in friends {
-                                shown += 1;
                                 let target = ChatTarget::NewWith {
                                     user_id: friend.id,
                                     name: friend.name.clone(),
@@ -115,9 +109,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                                     open = Some(target);
                                 }
                             }
-                        }
-                        if shown == 0 && !needle.is_empty() {
-                            muted(ui, "Nobody matches.");
                         }
                     });
             },
@@ -284,7 +275,6 @@ fn thread(
             ui.vertical_centered(|ui| {
                 ui.add_space(height / 3.0);
                 ui.label(RichText::new("Pick a conversation").font(ui::display(20.0)).color(INK));
-                muted(ui, "or a friend under \"Start a chat\".");
             });
         });
         return;
@@ -331,17 +321,6 @@ fn thread(
                     .auto_shrink([false, false])
                     .stick_to_bottom(true);
                 scroll.show(ui, |ui| {
-                    if messages.is_empty() {
-                        ui.add_space(12.0);
-                        muted(
-                            ui,
-                            if conversation_id.is_none() {
-                                "No messages yet. The conversation starts with your first message."
-                            } else {
-                                "No messages yet."
-                            },
-                        );
-                    }
                     let width = ui.available_width();
                     let mut last_day = String::new();
                     for message in &messages {

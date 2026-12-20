@@ -5,12 +5,6 @@ use super::{accent, failed, h1, muted, primary_button, tile, waiting, wrap, Ctx,
 
 pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     h1(ui, "Clothing Upload");
-    ui.add_space(4.0);
-    ui.label(
-        RichText::new("Scrape all clothing from a Roblox group and re-upload it to hexium.")
-            .color(MUTED)
-            .size(13.0),
-    );
     ui.add_space(16.0);
 
     // Group ID row
@@ -55,7 +49,6 @@ fn show_items(
     icons: std::collections::HashMap<u64, String>,
 ) {
     if items.is_empty() {
-        muted(ui, "No clothing found for that group.");
         return;
     }
 
@@ -118,8 +111,6 @@ fn show_items(
             if primary_button(ui, &format!("Upload {n_selected}")).clicked() {
                 app.queue_all_clothing_uploads();
             }
-        } else {
-            muted(ui, "Select items to upload");
         }
     });
 

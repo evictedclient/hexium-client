@@ -1005,6 +1005,26 @@ pub async fn toy_recent(client: &ApiClient) -> Result<ToyRecentPage> {
     Ok(page)
 }
 
+/// The signed-in user's referral code, stats and recent signups. Login only
+/// (the route answers 401 without a session). The site's namespace is
+/// `develop`, not `referrals`.
+pub async fn referral_me(client: &ApiClient) -> Result<ReferralInfo> {
+    let value = client.get(&api("develop", "/v1/referrals/me")).await?;
+    Ok(super::models::referral_info(&value))
+}
+
+/// Claim a referral code for the signed-in account. Each account has one code;
+/// the site answers with the saved code in `data.code`.
+pub async fn create_referral_code(client: &ApiClient, code: &str) -> Result<String> {
+    let value = client
+        .post(
+            &api("develop", "/v1/referrals/create"),
+            Some(json!({ "code": code })),
+        )
+        .await?;
+    Ok(super::models::referral_created_code(&value))
+}
+
 pub async fn owned_asset_ids(client: &ApiClient, id: u64) -> Result<Vec<u64>> {
     let value = client
         .get(&api("inventory", &format!("/v1/users/{id}/owned-asset-ids")))

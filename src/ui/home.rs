@@ -120,9 +120,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                 .filter(|friend| friend.is_online)
                 .cloned()
                 .collect();
-            if online.is_empty() {
-                muted(ui, "Nobody is around right now.");
-            } else {
+            if !online.is_empty() {
                 ui::wrap(ui, |ui| {
                     for friend in &online {
                         let icon = bundle.icons.get(&friend.id).cloned();
@@ -166,9 +164,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     h2(ui, "Happening on Hexium");
     match app.home.events.clone() {
         Load::Ready(events) => {
-            if events.is_empty() {
-                muted(ui, "Nothing posted right now.");
-            } else {
+            if !events.is_empty() {
                 for event in events.iter().take(6) {
                     let width = (ui.available_width() - 26.0).max(320.0);
                     ui::card_frame().show(ui, |ui| {

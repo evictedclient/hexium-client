@@ -23,14 +23,6 @@ pub fn window(app: &mut App, cx: &Ctx, ctx: &egui::Context) {
     let mut ask: Option<WriteAction> = None;
     ui::dock(ctx, "builder", 760.0, egui::Id::new("trade-builder"), title, &mut open, |ui| {
             let Some(builder) = app.trade_builder.as_mut() else { return };
-            muted(
-                ui,
-                &format!(
-                    "Pick up to {TRADE_SIDE_LIMIT} items on each side. Nothing moves until {} accepts.",
-                    builder.partner
-                ),
-            );
-            ui.add_space(6.0);
 
             // Both columns borrow the builder; thumbnails come from `app.thumbs`,
             // so collect clicks here and apply them after drawing.
@@ -186,10 +178,6 @@ pub fn window(app: &mut App, cx: &Ctx, ctx: &egui::Context) {
 
                 if over_balance {
                     muted(ui, "Lower your Robux to send.");
-                } else if !ready {
-                    muted(ui, "Pick at least one item on each side.");
-                } else {
-                    muted(ui, "You confirm on the next step.");
                 }
             });
         });
@@ -239,7 +227,6 @@ fn side_column(
     match inventory {
         Load::Ready(inventory) => {
             if inventory.items.is_empty() {
-                muted(ui, "No collectibles.");
                 return;
             }
             let needle = filter.trim().to_lowercase();
@@ -249,7 +236,6 @@ fn side_column(
                 .max_height(300.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    let mut shown = 0;
                     // Picked items first, so a prefilled counter shows what is in it.
                     let ordered = inventory
                         .items
@@ -262,14 +248,10 @@ fn side_column(
                         if !selected && !needle.is_empty() && !item.name.to_lowercase().contains(&needle) {
                             continue;
                         }
-                        shown += 1;
                         let icon = inventory.icons.get(&item.id).cloned();
                         if item_row(ui, thumbs, cx, item, icon.as_deref(), selected, full, values) {
                             *clicked = Some(item.user_asset_id);
                         }
-                    }
-                    if shown == 0 {
-                        muted(ui, "Nothing matches.");
                     }
                 });
         }

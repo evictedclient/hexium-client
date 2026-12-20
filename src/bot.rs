@@ -271,6 +271,12 @@ async fn run(shared: &Shared, api: &ApiClient, me: u64, egui: &egui::Context, tx
 /// The next approved trade, if the wait and the hourly limit allow one now.
 fn take_sendable(shared: &Shared, settings: &BotConfig) -> Option<BotTrade> {
     let mut state = shared.state.lock().unwrap();
+    // Players added to the no-send list after their trades were queued.
+    let before = state.queue.len();
+    state.queue.retain(|trade| !settings.never_sends_to(trade.partner));
+    if state.queue.len() < before {
+        state.log(LogKind::Info, "Dropped waiting trade(s) to players on your no-send list.");
+    }
     if state.next_send.is_some_and(|at| Instant::now() < at) {
         return None;
     }
@@ -698,6 +704,10 @@ async fn counters(
             state.log(LogKind::Good, format!("{name}'s trade is worth accepting ({gain:+.0}% at adjusted values). Open it in Trades."));
             continue;
         }
+        if settings.never_sends_to(their_offer.user_id) {
+            shared.log(LogKind::Info, format!("{name} is on your no-send list; their trade is {gain:+.0}%, so no counter is sent."));
+            continue;
+        }
         shared.phase(&format!("Countering {name}"));
         egui.request_repaint();
         if shared.state.lock().unwrap().queue.iter().any(|trade| trade.partner == their_offer.user_id) {
@@ -933,6 +943,7 @@ async fn new_trades(
         if let Ok(owners) = endpoints::asset_owners(api, *asset, 1).await {
             for owner in owners {
                 if owner.user_id != me && owner.user_id > 1 && !busy.contains(&owner.user_id)
+                    && !settings.never_sends_to(owner.user_id)
                     && !found_players.iter().any(|(id, ..)| *id == owner.user_id)
                 {
                     found_players.push((owner.user_id, owner.name, owner.updated));

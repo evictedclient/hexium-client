@@ -5,13 +5,6 @@ use crate::ui::{self, h1, h2, muted, Ctx, DANGER, GREEN, MUTED};
 
 pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
     h1(ui, "Settings");
-    muted(
-        ui,
-        &format!(
-            "These only change this app, not your account. hexium-client {}.",
-            env!("CARGO_PKG_VERSION")
-        ),
-    );
 
     h2(ui, "Your session");
     ui::tile(ui, 620.0, |ui| {
@@ -167,10 +160,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
         if changed {
             app.cfg.save();
         }
-        muted(
-            ui,
-            "Used by Trade helpers. The wait has a 10-second floor: bursts of identical trades are what get accounts rate-limited or flagged.",
-        );
     });
 
     h2(ui, "Display");
@@ -231,7 +220,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
         {
             app.cfg.save();
         }
-        muted(ui, "Closing the window keeps the client running in the notification area, so chat keeps arriving. Quit from the tray icon's menu.");
         ui.add_space(6.0);
         if ui
             .checkbox(&mut app.cfg.activity_notifications, "Notifications for trades, friend requests and messages")
@@ -239,7 +227,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
         {
             app.cfg.save();
         }
-        muted(ui, "Checked once a minute, since the site has no live push for these. The same switch covers Heximons value changes to your items.");
         ui.add_space(6.0);
         let mut changed = ui.checkbox(&mut app.cfg.deal_alerts, "Deal notifications").changed();
         ui.add_enabled_ui(app.cfg.deal_alerts, |ui| {
@@ -257,7 +244,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
         if changed {
             app.cfg.save();
         }
-        muted(ui, "Checked whenever Heximons values refresh (every 15 minutes); each deal is announced once.");
         ui.add_space(6.0);
         let mut at_sign_in = app.autostart != crate::autostart::State::Off;
         if ui.checkbox(&mut at_sign_in, "Open at sign-in").changed() {
@@ -279,7 +265,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
             muted(ui, &format!("Version {}", crate::update::CURRENT));
             muted(ui, &format!("from github.com/{}", crate::update::REPO));
         });
-        muted(ui, "New versions download in the background and run from the next start.");
         if ui.checkbox(&mut app.cfg.auto_update, "Install new versions on their own").changed() {
             app.cfg.save();
             if app.cfg.auto_update && crate::update::enabled() {
@@ -316,30 +301,5 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
         });
     });
 
-    h2(ui, "What this client talks to");
-    ui::tile(ui, 620.0, |ui| {
-        for line in [
-            "users/v1 — authenticated user, profiles, status, username history",
-            "economy/v1 + economy/v2 — Robux and Tickets balances, transaction history",
-            "friends/v1 + presence/v1 — friend list, counts, online state",
-            "thumbnails/v1 — batched headshots, avatars, game and group icons",
-            "games/v1 + games/v2 — sorts, game list, a user's games",
-            "catalog/v1 — search, navigation menu, item details (POST)",
-            "avatar/v1 — worn assets, scales, body colours, accessory adjustments (PUT), wear or take off items (POST)",
-            "toys/v1 — Toy Store boxes, odds, recent pulls, and buying boxes (POST)",
-            "users/inventory/list-json — your items of one kind, for the wardrobe picker (legacy list from the site's avatar page)",
-            "inventory/v1 — owned asset ids and collectibles",
-            "groups/v1 + groups/v2 — groups, roles, wall posts",
-            "privatemessages/v1 — inbox, sent, archive and announcements",
-            "trades/v1 — inbound, outbound, completed and inactive trades, trade details",
-            "chat/v2 + the /chat SignalR hub — conversations, messages, live updates",
-            "Heximons — item values, demand, trends and player history from public pages. The Hexium session cookie stays with Hexium.",
-            "api/alerts, auth/maintenance — banners",
-        ] {
-            muted(ui, line);
-        }
-        ui.hyperlink_to("Heximons", crate::values::BASE_URL);
-    });
-
-    ui.add_space(10.0);
+    ui.hyperlink_to("Heximons", crate::values::BASE_URL);
 }

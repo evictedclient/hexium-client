@@ -8,7 +8,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_money();
 
     h1(ui, "Money");
-    muted(ui, "What you have, and where it went.");
     ui.add_space(8.0);
 
     if let Some(session) = app.session.ready() {
@@ -38,7 +37,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     match app.money.data.clone() {
         Load::Ready(page) => {
             if page.items.is_empty() {
-                muted(ui, "Nothing of this type on the account.");
                 return;
             }
 
@@ -145,8 +143,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                 if ui.button("Load more").clicked() {
                     app.load_more_money();
                 }
-            } else {
-                muted(ui, "End of the list.");
             }
             if let Some(error) = &app.money.more_error {
                 failed(ui, error);

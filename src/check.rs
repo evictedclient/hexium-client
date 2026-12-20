@@ -643,6 +643,28 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
         }
     );
 
+    // Referrals: login only, so a 401 here means a referral code needs a real session.
+    check!(
+        rows, client,
+        "develop/v1/referrals/me (referral code)",
+        &p("develop", "/v1/referrals/me"),
+        &[],
+        |status, value| {
+            let info = models::referral_info(value);
+            if info.code.is_empty() {
+                warn(format!(
+                    "HTTP {status} · no referral code yet · keys: {}",
+                    keys(value)
+                ))
+            } else {
+                ok(format!(
+                    "HTTP {status} · code {} · {} signup(s) · {} Robux earned",
+                    info.code, info.signups, info.earned_robux
+                ))
+            }
+        }
+    );
+
     // The wardrobe picker's list: the site's own host, not `/apisite`.
     check!(
         rows, client,

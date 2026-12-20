@@ -12,10 +12,6 @@ use crate::ui::{self, accent, muted, Ctx, DANGER, GOLD, GREEN, MUTED};
 
 pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     ui::h1(ui, "Resale bot");
-    muted(
-        ui,
-        "Runs while the app is open: every round it reads your collectibles and lists each copy just under the cheapest other listing, repricing it when someone undercuts you. It only sets prices — it never buys and never takes a copy off sale.",
-    );
     ui.add_space(8.0);
     app.sync_resale();
     status(app, ui);
@@ -122,7 +118,6 @@ fn settings(app: &mut App, ui: &mut Ui) {
         ui.label("Never below");
         ui.horizontal(|ui| {
             ui.add(egui::DragValue::new(&mut settings.min_price).range(1..=u64::MAX).suffix(" R$"));
-            muted(ui, "nobody is undercut past this");
         });
         ui.end_row();
         ui.label("A round every");
@@ -134,10 +129,6 @@ fn settings(app: &mut App, ui: &mut Ui) {
     });
     ui.checkbox(&mut settings.skip_kept, "Leave out items on the Trade bot's keep list")
         .on_hover_text("The keep list is edited on the Trade bot screen.");
-    muted(
-        ui,
-        "A copy nobody else is selling is left alone: there is no price to go under. Copies of yours that are already the cheapest stay where they are. Roblox refuses a price under 60% of an item's RAP, and items it still sells itself, so those are left alone too.",
-    );
 }
 
 fn recent(app: &mut App, cx: &Ctx, ui: &mut Ui) {

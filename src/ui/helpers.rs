@@ -252,7 +252,6 @@ fn owners(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     match app.trades.helper.owners.clone() {
         Load::Ready(list) => {
             if list.is_empty() {
-                muted(ui, "Nobody else owns all of these.");
                 return;
             }
             let free = list.iter().filter(|owner| !owner.busy).count();
@@ -357,7 +356,6 @@ fn range_send(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     // Quick ranges around what you give (items by value, plus Robux).
     let give_total = app.helper_give_side().value + app.trades.helper.give_robux.parse::<u64>().unwrap_or(0);
     ui.horizontal(|ui| {
-        muted(ui, "Quick");
         for (label, percent) in [("-10%", -10i64), ("-5%", -5), ("Equal", 0), ("+5%", 5), ("+10%", 10), ("+20%", 20)] {
             let (min, max) = preset_range(give_total, percent);
             let tip = match percent {
@@ -370,7 +368,6 @@ fn range_send(app: &mut App, cx: &Ctx, ui: &mut Ui) {
             if ui
                 .add_enabled(give_total > 0, button)
                 .on_hover_text(tip)
-                .on_disabled_hover_text("Pick what you offer in step 2 first.")
                 .clicked()
             {
                 app.trades.helper.range_min = min.to_string();
@@ -399,9 +396,7 @@ fn range_send(app: &mut App, cx: &Ctx, ui: &mut Ui) {
             .on_hover_text("More items back than you give, each worth less than your best (e.g. 1 big item for several smaller ones).")
             .on_disabled_hover_text("Needs 1 to 3 items in your offer (a side holds at most 4).");
     });
-    if app.trades.helper.give.is_empty() {
-        muted(ui, "Pick what you offer in step 2 first.");
-    } else if !app.trades.helper.range_min.is_empty() && !app.trades.helper.range_max.is_empty() && app.helper_range().is_none() {
+    if !app.trades.helper.give.is_empty() && !app.trades.helper.range_min.is_empty() && !app.trades.helper.range_max.is_empty() && app.helper_range().is_none() {
         ui.label(RichText::new("The minimum has to be above 0 and not above the maximum.").size(11.5).color(ui::DANGER));
     }
 
@@ -425,9 +420,7 @@ fn range_send(app: &mut App, cx: &Ctx, ui: &mut Ui) {
         Load::Err(error) => failed(ui, &format!("Could not generate trades: {error}")),
         Load::Idle => {}
         Load::Ready(proposals) => {
-            if proposals.is_empty() {
-                muted(ui, "No player had items adding up to that range. Try a wider range.");
-            } else {
+            if !proposals.is_empty() {
                 let picked = proposals.iter().filter(|proposal| proposal.selected).count();
                 ui.horizontal(|ui| {
                     muted(ui, &format!("{} trade(s) proposed · {picked} ticked", proposals.len()));
@@ -532,7 +525,6 @@ fn range_send(app: &mut App, cx: &Ctx, ui: &mut Ui) {
 /// Which players the helpers pick: filters and order (saved; 0 = off).
 pub fn who(app: &mut App, ui: &mut Ui) {
     ui::eyebrow(ui, "Who to send to");
-    muted(ui, "0 = off");
     let mut filters = app.cfg.player_filters;
     let number = |ui: &mut Ui, value: &mut u32, label: &str, unit: &str| -> bool {
         ui.horizontal(|ui| {
@@ -582,9 +574,6 @@ pub fn who(app: &mut App, ui: &mut Ui) {
             app.cfg.save();
         }
     });
-    if filters.min_account_days > 0 {
-        muted(ui, "Account age needs one profile lookup per player, so at most 60 players are checked for it.");
-    }
     if changed {
         app.cfg.player_filters = filters;
         app.cfg.save();

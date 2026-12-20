@@ -33,6 +33,12 @@ Not affiliated with hexium.wtf or Roblox.
   pulls. Buying boxes goes through the confirmation dialog, which shows the total price;
   the receipt then reveals the items one card at a time, flags duplicates and shows your
   new balance. Buying is disabled when you already own every item in the box.
+- **Referral Codes**: your invite code from `develop/v1/referrals/me`, with its share
+  link (`https://hexium.wtf/?ref=<code>`), a Copy link button, and stats for players
+  referred and Robux earned. With no code yet, pick one (3–32 letters, numbers, dashes
+  or underscores) and claim it behind the confirmation dialog through
+  `POST develop/v1/referrals/create`. Recent signups show the player, the date and the
+  reward, and link to their profile.
 - **Social**: friends and friend requests, messages, trades with full trade details, and
   chat: your conversations and friends to start one with, with new messages and typing
   arriving live over the site's SignalR hub (`/chat`), falling back to polling when the

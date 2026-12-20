@@ -8,7 +8,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     app.load_avatar();
 
     h1(ui, "Avatar");
-    muted(ui, "What you are wearing right now.");
     ui.add_space(8.0);
 
     match app.avatar.data.clone() {
@@ -28,9 +27,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                 ui.vertical(|ui| {
                     ui.add_space(4.0);
                     ui::eyebrow(ui, "Body colours");
-                    if parts.iter().all(|part| part.colour.is_none()) {
-                        muted(ui, "No body colours returned.");
-                    }
                     for part in &parts {
                         ui.horizontal(|ui| {
                             let (rect, _) =
@@ -75,9 +71,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
 
             h2(ui, &format!("Worn assets ({})", bundle.data.assets.len()));
 
-            if bundle.data.assets.is_empty() {
-                muted(ui, "Nothing worn right now.");
-            } else {
+            if !bundle.data.assets.is_empty() {
                 let mut open_item: Option<(u64, String)> = None;
                 let mut take_off: Option<(u64, String)> = None;
                 ui::wrap(ui, |ui| {
@@ -129,10 +123,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
             ui.add_space(10.0);
             adjuster(app, ui, &bundle);
 
-            if !bundle.data.scales.is_empty() || !bundle.data.body_colors.is_empty() {
-                ui.add_space(10.0);
-                muted(ui, "Changing your scales and body colours happens on hexium.wtf for now.");
-            }
         }
         Load::Err(error) => {
             failed(ui, &error);
@@ -227,16 +217,13 @@ fn wardrobe(app: &mut App, cx: &Ctx, ui: &mut Ui, bundle: &models::AvatarBundle)
 
     let type_id = app.avatar.wear.type_id;
     if type_id == 0 {
-        muted(ui, "No kind picked yet.");
         return;
     }
 
     ui.add_space(4.0);
     match app.avatar.wear.data.clone() {
         Load::Ready(page) => {
-            if page.items.is_empty() {
-                muted(ui, "You own nothing of this kind.");
-            } else {
+            if !page.items.is_empty() {
                 let mut request: Option<WriteAction> = None;
                 let mut refused: Option<String> = None;
                 ui::wrap(ui, |ui| {
@@ -440,9 +427,6 @@ fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
             }
             if ui.button("Reset").clicked() {
                 reset = true;
-            }
-            if draft.adjustment() == saved_values {
-                muted(ui, "Already how your avatar stands.");
             }
         });
     });

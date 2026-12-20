@@ -45,7 +45,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
 /// All boxes on sale. Clicking one opens its page.
 fn box_list(app: &mut App, ui: &mut Ui, store: &models::ToyStore) {
     if store.boxes.is_empty() {
-        muted(ui, "No boxes are on sale right now.");
         return;
     }
     let owned = store.owned_set();
@@ -138,9 +137,7 @@ fn box_page(
         });
         ui.add_space(4.0);
 
-        if shop_box.out_of_stock() {
-            muted(ui, "This box has no items yet.");
-        } else {
+        if !shop_box.out_of_stock() {
             let complete = have == total && total > 0;
             muted(ui, &format!("{have} of {total} collected."));
             ui.add_space(4.0);
@@ -176,16 +173,11 @@ fn box_page(
                     }
                 }
             });
-            if store.batches.is_empty() {
-                muted(ui, "No pack size is offered right now.");
-            }
         }
     });
 
     h2(ui, "Box Odds");
-    if shop_box.tiers.is_empty() {
-        muted(ui, "No odds are listed for this box.");
-    } else {
+    if !shop_box.tiers.is_empty() {
         egui::Grid::new("toy-odds")
             .num_columns(4)
             .spacing(egui::vec2(26.0, 6.0))
@@ -205,15 +197,10 @@ fn box_page(
                     ui.end_row();
                 }
             });
-        muted(
-            ui,
-            "Each box draws one item at the odds shown above. Items within a rarity are equally likely. Duplicate refunds round down to whole Robux.",
-        );
     }
 
     h2(ui, &format!("Collector's checklist ({have} of {total})"));
     if total == 0 {
-        muted(ui, "This box has no items yet.");
         return;
     }
     let mut open_item: Option<(u64, String)> = None;

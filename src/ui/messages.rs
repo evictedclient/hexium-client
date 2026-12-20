@@ -29,7 +29,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     match app.messages.data.clone() {
         Load::Ready(page) => {
             if page.items.is_empty() {
-                muted(ui, "Nothing in this tab.");
                 return;
             }
 
@@ -161,8 +160,6 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                 if ui.button("Load more").clicked() {
                     app.load_more_messages();
                 }
-            } else {
-                muted(ui, "End of the list.");
             }
             if let Some(error) = &app.messages.more_error {
                 failed(ui, error);

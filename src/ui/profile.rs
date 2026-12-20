@@ -176,9 +176,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
             }
 
             h2(ui, &format!("Games ({})", bundle.games.len()));
-            if bundle.games.is_empty() {
-                muted(ui, "No published games.");
-            } else {
+            if !bundle.games.is_empty() {
                 ui::wrap(ui, |ui| {
                     for game in &bundle.games {
                         let icon = bundle
@@ -207,9 +205,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
             }
 
             h2(ui, &format!("Groups ({})", bundle.groups.len()));
-            if bundle.groups.is_empty() {
-                muted(ui, "Not in any groups.");
-            } else {
+            if !bundle.groups.is_empty() {
                 ui::wrap(ui, |ui| {
                     for group in &bundle.groups {
                         let icon = bundle.group_icons.get(&group.id).cloned();
@@ -234,9 +230,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
             }
 
             h2(ui, &format!("Friends ({})", bundle.friends.len()));
-            if bundle.friends.is_empty() {
-                muted(ui, "No friends returned.");
-            } else {
+            if !bundle.friends.is_empty() {
                 ui::wrap(ui, |ui| {
                     for friend in &bundle.friends {
                         let icon = bundle.icons.get(&friend.id).cloned();
@@ -295,7 +289,6 @@ fn heximons_card(app: &mut App, cx: &Ctx, ui: &mut Ui, user_id: u64) {
             }
             ui::chart::ranged_history(ui, &stats.points, 150.0, &mut app.chart_range);
             ui.horizontal(|ui| {
-                muted(ui, "Gold is value, the accent line is RAP.");
                 if ui.link(RichText::new("View on Heximons").size(12.0)).clicked() {
                     cx.open(&crate::values::player_url(user_id));
                 }
