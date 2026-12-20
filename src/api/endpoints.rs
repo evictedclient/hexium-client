@@ -909,6 +909,46 @@ fn axis_object(values: [f64; 3]) -> Value {
     json!({ "x": values[0], "y": values[1], "z": values[2] })
 }
 
+/// `setWearingAssets`: the whole worn list in one POST. Everything left out comes
+/// off, so the caller always sends the full list.
+pub async fn set_wearing_assets(client: &ApiClient, asset_ids: &[u64]) -> Result<()> {
+    client
+        .post(
+            &api("avatar", "/v1/avatar/set-wearing-assets"),
+            Some(json!({ "assetIds": asset_ids })),
+        )
+        .await?;
+    Ok(())
+}
+
+/// One page of your own items of one kind, from the site's wardrobe listing
+/// (`/users/inventory/list-json`, on the site's own host, not `/apisite`). The
+/// site's avatar page asks for 10 at a time and passes `cursor` first as empty.
+pub async fn owned_wear_page(
+    client: &ApiClient,
+    user_id: u64,
+    type_id: u64,
+    cursor: &str,
+) -> Result<WearPage> {
+    let value = client
+        .get_query(
+            "/users/inventory/list-json",
+            &[
+                ("userId", user_id.to_string()),
+                ("cursor", cursor.to_string()),
+                ("itemsPerPage", "10".to_string()),
+                ("assetTypeId", type_id.to_string()),
+            ],
+        )
+        .await?;
+    let mut page = wear_page(&value);
+    let ids: Vec<u64> = page.items.iter().map(|item| item.id).collect();
+    if let Ok(icons) = asset_icons(client, &ids).await {
+        page.icons = icons;
+    }
+    Ok(page)
+}
+
 pub async fn owned_asset_ids(client: &ApiClient, id: u64) -> Result<Vec<u64>> {
     let value = client
         .get(&api("inventory", &format!("/v1/users/{id}/owned-asset-ids")))

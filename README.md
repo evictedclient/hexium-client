@@ -23,6 +23,11 @@ Not affiliated with hexium.wtf or Roblox.
   turn or resize it with sliders inside the site's own limits (-0.5 to 0.5 studs, 45
   degrees, 70% to 130%), then save it to your account through
   `PUT avatar/v1/avatar/accessory-adjustments`. Adjusted items are marked in the list.
+- **Wear or take off**: on the Avatar screen, pick a kind (clothes, body parts,
+  accessories, animations, emotes) to list what you own of that kind, then wear or take
+  off any item through `POST avatar/v1/avatar/set-wearing-assets`. The site's limits
+  apply (3 hair, 8 other accessories, 8 emotes, one of each other slot), and the dialog
+  says what comes off to make room.
 - **Social**: friends and friend requests, messages, trades with full trade details, and
   chat: your conversations and friends to start one with, with new messages and typing
   arriving live over the site's SignalR hub (`/chat`), falling back to polling when the

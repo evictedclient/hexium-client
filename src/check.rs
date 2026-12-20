@@ -607,6 +607,28 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
         }
     );
 
+    // The wardrobe picker's list: the site's own host, not `/apisite`.
+    check!(
+        rows, client,
+        "users/inventory/list-json (wardrobe, hats)",
+        "/users/inventory/list-json",
+        &[
+            ("userId", me.to_string()),
+            ("cursor", String::new()),
+            ("itemsPerPage", "10".to_string()),
+            ("assetTypeId", "8".to_string()),
+        ],
+        |status, value| {
+            let page = models::wear_page(value);
+            ok(format!(
+                "HTTP {status} · {} hat(s){} · keys: {}",
+                page.items.len(),
+                if page.next.is_some() { " · more pages" } else { "" },
+                keys(value)
+            ))
+        }
+    );
+
     // -- groups ------------------------------------------------------------
     check!(
         rows, client,

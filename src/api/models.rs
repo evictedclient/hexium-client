@@ -126,6 +126,41 @@ pub fn asset_type_name(id: u64) -> Option<&'static str> {
     })
 }
 
+/// The reverse of [`asset_type_name`]: `"Hat"` -> 8. Ignores case and spaces, so
+/// `"HairAccessory"` and `"Hair Accessory"` both match.
+pub fn asset_type_id(name: &str) -> Option<u64> {
+    let plain = |text: &str| -> String {
+        text.chars()
+            .filter(|character| character.is_ascii_alphanumeric())
+            .map(|character| character.to_ascii_lowercase())
+            .collect()
+    };
+    let wanted = plain(name);
+    if wanted.is_empty() {
+        return None;
+    }
+    (1..=62).find(|id| asset_type_name(*id).is_some_and(|known| plain(known) == wanted))
+}
+
+/// The numeric asset type. `assetType` can be a number, a numeric string or
+/// `{ id, name }`; the classic inventory list puts `AssetType` at the top. When
+/// only a name is there, it is looked up. Zero when nothing matches.
+pub fn asset_type_id_of(value: &Value) -> u64 {
+    let direct = match value.get("assetType") {
+        Some(Value::Number(number)) => number.as_u64().unwrap_or(0),
+        Some(Value::String(text)) => text.trim().parse::<u64>().unwrap_or(0),
+        Some(object @ Value::Object(_)) => opt_num_at(object, "id").unwrap_or(0),
+        _ => 0,
+    };
+    if direct != 0 {
+        return direct;
+    }
+    if let Some(id) = opt_num_at(value, "assetTypeId").or_else(|| opt_num_at(value, "AssetType")) {
+        return id;
+    }
+    asset_type_id(&asset_type_of(value)).unwrap_or(0)
+}
+
 /// `assetType` arrives as a number (catalog), a string (avatar) or `{ id, name }`.
 pub fn asset_type_of(value: &Value) -> String {
     let by_id = |id: Option<u64>| match id {
@@ -590,17 +625,172 @@ pub struct WornAsset {
     pub id: u64,
     pub name: String,
     pub asset_type: String,
+    /// The numeric type (`Hat` is 8); zero when the answer gave nothing usable.
+    pub type_id: u64,
 }
 
 impl WornAsset {
     pub fn from_value(value: &Value) -> Self {
-        let asset_type = asset_type_of(value);
+        let type_id = asset_type_id_of(value);
+        let named = asset_type_of(value);
+        let asset_type = if named.is_empty() {
+            asset_type_name(type_id).unwrap_or_default().to_string()
+        } else {
+            named
+        };
         Self {
             id: num_at(value, "id"),
             name: str_at(value, "name"),
             asset_type,
+            type_id,
         }
     }
+}
+
+/// One of your own items, from the wardrobe list (`/users/inventory/list-json`).
+#[derive(Debug, Clone, Default)]
+pub struct OwnedItem {
+    pub id: u64,
+    pub name: String,
+    pub asset_type: String,
+    pub type_id: u64,
+}
+
+impl OwnedItem {
+    /// One entry of `Data.Items`: `{ Item: { AssetId, Name, AssetType } }`, or the
+    /// item itself when it is not nested.
+    pub fn from_value(value: &Value) -> Self {
+        let item = value.get("Item").unwrap_or(value);
+        let type_id = asset_type_id_of(item);
+        let named = asset_type_of(item);
+        let asset_type = if named.is_empty() {
+            asset_type_name(type_id).unwrap_or_default().to_string()
+        } else {
+            named
+        };
+        Self {
+            id: opt_num_at(item, "AssetId")
+                .or_else(|| opt_num_at(item, "assetId"))
+                .or_else(|| opt_num_at(item, "id"))
+                .unwrap_or(0),
+            name: optional_text(item, &["Name", "name"]).unwrap_or_default(),
+            asset_type,
+            type_id,
+        }
+    }
+
+    /// The same item as a worn asset, to compare against what is on now.
+    pub fn worn(&self) -> WornAsset {
+        WornAsset {
+            id: self.id,
+            name: self.name.clone(),
+            asset_type: self.asset_type.clone(),
+            type_id: self.type_id,
+        }
+    }
+}
+
+/// One page of the wardrobe: your owned items of one kind.
+#[derive(Debug, Clone, Default)]
+pub struct WearPage {
+    pub items: Vec<OwnedItem>,
+    /// Asset id -> thumbnail.
+    pub icons: HashMap<u64, String>,
+    /// Cursor for the next page; None when this is the last one.
+    pub next: Option<String>,
+}
+
+/// The classic inventory list the site's avatar page reads:
+/// `{ Data: { Items: [{ Item: { AssetId, Name, AssetType } }], nextPageCursor } }`.
+pub fn wear_page(value: &Value) -> WearPage {
+    let data = value.get("Data").or_else(|| value.get("data")).unwrap_or(value);
+    let items = first_array(data, &["Items", "items"])
+        .iter()
+        .map(OwnedItem::from_value)
+        .filter(|item| item.id != 0)
+        .collect();
+    let next = match data.get("nextPageCursor") {
+        Some(Value::String(text)) if !text.is_empty() => Some(text.clone()),
+        Some(Value::Number(number)) => Some(number.to_string()),
+        _ => None,
+    };
+    WearPage {
+        items,
+        icons: HashMap::new(),
+        next,
+    }
+}
+
+/// The kinds the site counts as accessories: hats, hair and the six slots.
+const ACCESSORY_TYPES: [u64; 8] = [8, 41, 42, 43, 44, 45, 46, 47];
+/// Kinds only one of which can be worn; a new one replaces the old one.
+const ONE_AT_A_TIME: [u64; 19] = [
+    2, 11, 12, 17, 18, 19, 27, 28, 29, 30, 31, 32, 50, 51, 52, 53, 54, 55, 79,
+];
+
+/// The site's rules for wearing one more item, copied from its avatar page's
+/// `AddAsset`: returns the new worn list and the names of the items that come off
+/// to make room. At most 3 hair, 8 other accessories and 8 emotes; one of every
+/// other slot (shirt, body part, animation…). A package brings its own body parts.
+pub fn wear_item(
+    worn: &[WornAsset],
+    item: &WornAsset,
+) -> Result<(Vec<WornAsset>, Vec<String>), String> {
+    if worn.iter().any(|asset| asset.id == item.id) {
+        return Ok((worn.to_vec(), Vec::new()));
+    }
+    let type_id = item.type_id;
+    let mut off: Vec<WornAsset> = Vec::new();
+    if type_id == 32 {
+        off = worn
+            .iter()
+            .filter(|asset| matches!(asset.type_id, 32 | 17 | 18 | 27 | 28 | 29 | 30 | 31 | 79))
+            .cloned()
+            .collect();
+    } else if type_id == 41 {
+        let hair: Vec<WornAsset> = worn
+            .iter()
+            .filter(|asset| asset.type_id == 41)
+            .cloned()
+            .collect();
+        if hair.len() >= 3 {
+            off.push(hair[0].clone());
+        }
+    } else if ACCESSORY_TYPES.contains(&type_id) {
+        // Hair does not count toward the eight.
+        let others: Vec<&WornAsset> = worn
+            .iter()
+            .filter(|asset| ACCESSORY_TYPES.contains(&asset.type_id) && asset.type_id != 41)
+            .collect();
+        if others.len() >= 8 {
+            off.push(others[0].clone());
+        }
+    } else if type_id == 17 || type_id == 79 {
+        off = worn
+            .iter()
+            .filter(|asset| asset.type_id == 17 || asset.type_id == 79)
+            .cloned()
+            .collect();
+    } else if ONE_AT_A_TIME.contains(&type_id) {
+        off = worn
+            .iter()
+            .filter(|asset| asset.type_id == type_id)
+            .cloned()
+            .collect();
+    } else if type_id == 61 {
+        let emotes = worn.iter().filter(|asset| asset.type_id == 61).count();
+        if emotes >= 8 {
+            return Err("You can wear 8 emotes at most. Take one off first.".to_string());
+        }
+    }
+    let mut next: Vec<WornAsset> = worn
+        .iter()
+        .filter(|asset| !off.iter().any(|removed| removed.id == asset.id))
+        .cloned()
+        .collect();
+    let names = off.iter().map(|asset| asset.name.clone()).collect();
+    next.push(item.clone());
+    Ok((next, names))
 }
 
 /// One accessory's saved adjustment: where it sits on the body, how it is turned
@@ -1611,5 +1801,78 @@ mod resale_tests {
         assert_eq!((data.points[0].price, data.points[0].volume), (400, 2));
         assert_eq!((data.points[1].price, data.points[1].volume), (500, 5));
         assert!(data.points[0].day < data.points[1].day);
+    }
+}
+
+#[cfg(test)]
+mod wear_tests {
+    use super::*;
+
+    fn asset(id: u64, type_id: u64) -> WornAsset {
+        WornAsset {
+            id,
+            name: format!("item {id}"),
+            asset_type: asset_type_name(type_id).unwrap_or_default().to_string(),
+            type_id,
+        }
+    }
+
+    #[test]
+    fn one_per_slot_replaces_the_old_one() {
+        let worn = vec![asset(1, 11), asset(2, 8)];
+        let (next, off) = wear_item(&worn, &asset(3, 11)).unwrap();
+        assert_eq!(next.iter().map(|a| a.id).collect::<Vec<_>>(), vec![2, 3]);
+        assert_eq!(off, vec!["item 1".to_string()]);
+        // Already worn: nothing changes.
+        let (same, off) = wear_item(&worn, &asset(2, 8)).unwrap();
+        assert_eq!(same.len(), 2);
+        assert!(off.is_empty());
+    }
+
+    #[test]
+    fn accessories_evict_at_eight_and_hair_at_three() {
+        // Seven hats plus one hair: hair does not count toward the eight.
+        let mut worn: Vec<WornAsset> = (1..=7).map(|id| asset(id, 8)).collect();
+        worn.push(asset(20, 41));
+        let (next, off) = wear_item(&worn, &asset(8, 8)).unwrap();
+        assert_eq!((next.len(), off.len()), (9, 0));
+        // The ninth accessory pushes out the first one.
+        let (next, off) = wear_item(&next, &asset(9, 42)).unwrap();
+        assert_eq!((next.len(), off.len()), (9, 1));
+        assert_eq!(off[0], "item 1");
+        // Hair is capped at three.
+        let hair: Vec<WornAsset> = (30..=32).map(|id| asset(id, 41)).collect();
+        let (next, off) = wear_item(&hair, &asset(33, 41)).unwrap();
+        assert_eq!(next.len(), 3);
+        assert_eq!(off, vec!["item 30".to_string()]);
+    }
+
+    #[test]
+    fn emotes_stop_at_eight() {
+        let worn: Vec<WornAsset> = (1..=8).map(|id| asset(id, 61)).collect();
+        assert!(wear_item(&worn, &asset(9, 61)).is_err());
+        assert!(wear_item(&worn[..7], &asset(9, 61)).is_ok());
+    }
+
+    #[test]
+    fn a_package_takes_the_body_parts_with_it() {
+        let worn = vec![asset(1, 17), asset(2, 27), asset(3, 11)];
+        let (next, off) = wear_item(&worn, &asset(4, 32)).unwrap();
+        assert_eq!(next.iter().map(|a| a.id).collect::<Vec<_>>(), vec![3, 4]);
+        assert_eq!(off, vec!["item 1".to_string(), "item 2".to_string()]);
+    }
+
+    #[test]
+    fn reads_the_classic_inventory_list() {
+        let value: Value = serde_json::from_str(
+            r#"{"IsValid":true,"Data":{"nextPageCursor":"10","Items":[{"Item":{"AssetId":123109,"Name":"Hot Pink 8-Bit Headphones","AssetType":8}}]}}"#,
+        )
+        .unwrap();
+        let page = wear_page(&value);
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].id, 123109);
+        assert_eq!(page.items[0].type_id, 8);
+        assert_eq!(page.items[0].asset_type, "Hat");
+        assert_eq!(page.next.as_deref(), Some("10"));
     }
 }

@@ -126,6 +126,8 @@ pub enum Msg {
     CatalogDetail(Res<models::CatalogItem>),
     Profile(Res<models::ProfileBundle>),
     Avatar(Res<models::AvatarBundle>),
+    /// One page of the wardrobe list for one asset kind.
+    WearPage { type_id: u64, append: bool, result: Res<models::WearPage> },
     Groups(Res<models::GroupsBundle>),
     GroupDetail(Res<models::GroupDetail>),
     Inventory(Res<models::InventoryBundle>),
@@ -274,6 +276,14 @@ pub enum WriteAction {
         name: String,
         adjustment: models::AccessoryAdjustment,
     },
+    /// Put one item on the avatar, or take it off. `worn` is the whole list the
+    /// site will store afterwards; `evicted` names what comes off to make room.
+    SetWearing {
+        name: String,
+        wear: bool,
+        worn: Vec<models::WornAsset>,
+        evicted: Vec<String>,
+    },
 }
 
 impl WriteAction {
@@ -281,6 +291,10 @@ impl WriteAction {
         match self {
             WriteAction::SetAccessoryAdjustment { name, .. } => {
                 format!("Adjust \"{name}\"")
+            }
+            WriteAction::SetWearing { name, wear: true, .. } => format!("Wear \"{name}\""),
+            WriteAction::SetWearing { name, wear: false, .. } => {
+                format!("Take off \"{name}\"")
             }
             WriteAction::Follow { follow: true, .. } => "Follow user".to_string(),
             WriteAction::Follow { follow: false, .. } => "Unfollow user".to_string(),
@@ -368,6 +382,22 @@ impl WriteAction {
                     (adjustment.scale[0] * 100.0).round()
                 )
             }
+            WriteAction::SetWearing { name, wear, evicted, .. } => {
+                if *wear {
+                    let mut text = format!(
+                        "\"{name}\" will be worn on your avatar. Anyone who looks at your avatar will see it."
+                    );
+                    if !evicted.is_empty() {
+                        text.push_str(&format!(
+                            "\n\n{} will come off to make room.",
+                            evicted.join(", ")
+                        ));
+                    }
+                    text
+                } else {
+                    format!("\"{name}\" will be taken off your avatar.")
+                }
+            }
             WriteAction::SetDescription { description } => {
                 if description.trim().is_empty() {
                     "Your profile description will be cleared.".to_string()
@@ -431,6 +461,8 @@ impl WriteAction {
             WriteAction::Favourite { favourite: false, .. } => "Remove",
             WriteAction::SetStatus { .. } => "Save status",
             WriteAction::SetAccessoryAdjustment { .. } => "Save adjustment",
+            WriteAction::SetWearing { wear: true, .. } => "Wear",
+            WriteAction::SetWearing { wear: false, .. } => "Take off",
             WriteAction::MarkRead { read: true, .. } => "Mark read",
             WriteAction::MarkRead { read: false, .. } => "Mark unread",
             WriteAction::Archive { archive: true, .. } => "Archive",
@@ -809,6 +841,17 @@ pub struct AvatarState {
     pub data: Load<models::AvatarBundle>,
     /// The accessory adjustment editor, when it is open.
     pub adjust: Option<AdjustDraft>,
+    /// The wardrobe picker: which kind is picked and the pages loaded for it.
+    pub wear: WearState,
+}
+
+/// The wardrobe picker: your own items of one kind, ten at a time.
+#[derive(Default)]
+pub struct WearState {
+    /// The asset kind picked (`0` before the first pick).
+    pub type_id: u64,
+    pub data: Load<models::WearPage>,
+    pub loading_more: bool,
 }
 
 /// The sliders for one worn accessory, before they are saved.
@@ -1619,6 +1662,47 @@ impl App {
             position: saved.position,
             rotation: saved.rotation,
             scale: saved.scale[0],
+        });
+    }
+
+    /// Loads one page of your items of a kind for the wardrobe picker. A new
+    /// kind replaces the list; `append` adds the next page of the same kind.
+    pub fn load_wear(&mut self, type_id: u64, append: bool) {
+        let Some(user_id) = self.me_id() else { return };
+        if append {
+            if self.avatar.wear.loading_more || self.avatar.wear.type_id != type_id {
+                return;
+            }
+            let Some(next) = self.avatar.wear.data.ready().and_then(|page| page.next.clone()) else {
+                return;
+            };
+            self.avatar.wear.loading_more = true;
+            let cx = self.cx();
+            let api = cx.api.clone();
+            cx.spawn(async move {
+                Msg::WearPage {
+                    type_id,
+                    append: true,
+                    result: endpoints::owned_wear_page(&api, user_id, type_id, &next)
+                        .await
+                        .map_err(|error| error.to_string()),
+                }
+            });
+            return;
+        }
+        self.avatar.wear.type_id = type_id;
+        self.avatar.wear.loading_more = false;
+        self.avatar.wear.data = Load::Busy;
+        let cx = self.cx();
+        let api = cx.api.clone();
+        cx.spawn(async move {
+            Msg::WearPage {
+                type_id,
+                append: false,
+                result: endpoints::owned_wear_page(&api, user_id, type_id, "")
+                    .await
+                    .map_err(|error| error.to_string()),
+            }
         });
     }
 
@@ -3351,6 +3435,10 @@ impl App {
                 WriteAction::SetAccessoryAdjustment { adjustment, .. } => {
                     endpoints::set_accessory_adjustment(&api, adjustment).await
                 }
+                WriteAction::SetWearing { worn, .. } => {
+                    let ids: Vec<u64> = worn.iter().map(|asset| asset.id).collect();
+                    endpoints::set_wearing_assets(&api, &ids).await
+                }
                 // Handled above.
                 WriteAction::SendChat { .. } => Ok(()),
                 WriteAction::MassSend { .. } => Ok(()),
@@ -3503,6 +3591,18 @@ impl App {
                     }
                 }
                 format!("\"{name}\" adjusted.")
+            }
+            WriteAction::SetWearing { name, wear, .. } => {
+                // Wearing one item can take another off, so reload the bundle for
+                // the new worn list, its icons and the avatar thumbnail.
+                self.avatar.adjust = None;
+                self.avatar.data = Load::Idle;
+                self.load_avatar();
+                if *wear {
+                    format!("Wearing \"{name}\".")
+                } else {
+                    format!("Took off \"{name}\".")
+                }
             }
             WriteAction::SetDescription { description } => {
                 let me = self.me_id();
@@ -4197,6 +4297,28 @@ impl App {
                 self.profile.data = into_load(result);
             }
             Msg::Avatar(result) => self.avatar.data = into_load(result),
+            Msg::WearPage { type_id, append, result } => {
+                if self.avatar.wear.type_id == type_id {
+                    self.avatar.wear.loading_more = false;
+                    match result {
+                        Ok(page) => {
+                            if append {
+                                if let Load::Ready(existing) = &mut self.avatar.wear.data {
+                                    existing.icons.extend(page.icons);
+                                    existing.items.extend(page.items);
+                                    existing.next = page.next;
+                                } else {
+                                    self.avatar.wear.data = Load::Ready(page);
+                                }
+                            } else {
+                                self.avatar.wear.data = Load::Ready(page);
+                            }
+                        }
+                        Err(error) if append => self.notice = Some((false, error)),
+                        Err(error) => self.avatar.wear.data = Load::Err(error),
+                    }
+                }
+            }
             Msg::Groups(result) => self.groups.data = into_load(result),
             Msg::GroupDetail(result) => self.groups.detail = into_load(result),
             Msg::Inventory(result) => {

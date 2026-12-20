@@ -1,5 +1,6 @@
 use eframe::egui::{self, RichText, Ui};
 
+use crate::api::models;
 use crate::app::{App, Load, WriteAction};
 use crate::ui::{self, failed, h1, h2, muted, waiting, Ctx, MUTED};
 
@@ -78,6 +79,7 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                 muted(ui, "Nothing worn right now.");
             } else {
                 let mut open_item: Option<(u64, String)> = None;
+                let mut take_off: Option<(u64, String)> = None;
                 ui::wrap(ui, |ui| {
                     for asset in &bundle.data.assets {
                         let icon = bundle.icons.get(&asset.id).cloned();
@@ -95,20 +97,41 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                                 .size(10.0)
                                 .color(MUTED),
                             );
+                            if ui.small_button("Take off").clicked() {
+                                take_off = Some((asset.id, asset.name.clone()));
+                            }
                         });
                     }
                 });
                 if let Some((asset, name)) = open_item {
                     app.open_item(asset, &name);
                 }
+                if let Some((asset_id, name)) = take_off {
+                    let worn: Vec<models::WornAsset> = bundle
+                        .data
+                        .assets
+                        .iter()
+                        .filter(|asset| asset.id != asset_id)
+                        .cloned()
+                        .collect();
+                    app.ask(WriteAction::SetWearing {
+                        name,
+                        wear: false,
+                        worn,
+                        evicted: Vec::new(),
+                    });
+                }
             }
+
+            ui.add_space(10.0);
+            wardrobe(app, cx, ui, &bundle);
 
             ui.add_space(10.0);
             adjuster(app, ui, &bundle);
 
             if !bundle.data.scales.is_empty() || !bundle.data.body_colors.is_empty() {
                 ui.add_space(10.0);
-                muted(ui, "Changing your scales, colours and worn items happens on hexium.wtf for now.");
+                muted(ui, "Changing your scales and body colours happens on hexium.wtf for now.");
             }
         }
         Load::Err(error) => {
@@ -122,9 +145,180 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
     }
 }
 
+/// The kinds the site's avatar page offers, with its names. Heads, faces and
+/// packages sit with the clothes, as on the site.
+const WEAR_GROUPS: &[(&str, &[(u64, &str)])] = &[
+    (
+        "Clothes and body",
+        &[
+            (17, "Heads"),
+            (18, "Faces"),
+            (2, "T-Shirts"),
+            (11, "Shirts"),
+            (12, "Pants"),
+            (19, "Gear"),
+        ],
+    ),
+    (
+        "Accessories",
+        &[
+            (8, "Hats"),
+            (41, "Hair"),
+            (42, "Face"),
+            (43, "Neck"),
+            (44, "Shoulder"),
+            (45, "Front"),
+            (46, "Back"),
+            (47, "Waist"),
+        ],
+    ),
+    (
+        "Body parts",
+        &[
+            (27, "Torsos"),
+            (29, "Left arms"),
+            (28, "Right arms"),
+            (30, "Left legs"),
+            (31, "Right legs"),
+            (32, "Packages"),
+        ],
+    ),
+    (
+        "Animations",
+        &[
+            (48, "Climb"),
+            (50, "Fall"),
+            (51, "Idle"),
+            (52, "Jump"),
+            (53, "Run"),
+            (54, "Swim"),
+            (55, "Walk"),
+            (61, "Emotes"),
+        ],
+    ),
+];
+
+/// Wear or take off anything you own: pick a kind, then page through your own
+/// items of that kind and toggle each one. All of it goes through one write.
+fn wardrobe(app: &mut App, cx: &Ctx, ui: &mut Ui, bundle: &models::AvatarBundle) {
+    h2(ui, "Wear or take off");
+    muted(
+        ui,
+        "Pick a kind, then wear or take off anything you own of that kind. The site's limits apply: 3 hair, 8 other accessories, 8 emotes, and one of each other slot.",
+    );
+    ui.add_space(4.0);
+
+    let mut pick: Option<u64> = None;
+    for (group, categories) in WEAR_GROUPS {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(*group).size(11.5).color(MUTED));
+            ui.add_space(4.0);
+            for (id, label) in *categories {
+                let selected = app.avatar.wear.type_id == *id;
+                if ui
+                    .selectable_label(selected, RichText::new(*label).size(12.5))
+                    .clicked()
+                    && !selected
+                {
+                    pick = Some(*id);
+                }
+            }
+        });
+    }
+    if let Some(type_id) = pick {
+        app.load_wear(type_id, false);
+    }
+
+    let type_id = app.avatar.wear.type_id;
+    if type_id == 0 {
+        muted(ui, "No kind picked yet.");
+        return;
+    }
+
+    ui.add_space(4.0);
+    match app.avatar.wear.data.clone() {
+        Load::Ready(page) => {
+            if page.items.is_empty() {
+                muted(ui, "You own nothing of this kind.");
+            } else {
+                let mut request: Option<WriteAction> = None;
+                let mut refused: Option<String> = None;
+                ui::wrap(ui, |ui| {
+                    for item in &page.items {
+                        let icon = page.icons.get(&item.id).cloned();
+                        let worn = bundle
+                            .data
+                            .assets
+                            .iter()
+                            .find(|asset| asset.id == item.id);
+                        ui::tile(ui, 130.0, |ui| {
+                            app.thumbs.show(ui, cx, icon.as_deref(), egui::vec2(110.0, 110.0));
+                            ui.label(RichText::new(&item.name).size(11.0).strong());
+                            if worn.is_some() {
+                                if ui.small_button("Take off").clicked() {
+                                    let list: Vec<models::WornAsset> = bundle
+                                        .data
+                                        .assets
+                                        .iter()
+                                        .filter(|asset| asset.id != item.id)
+                                        .cloned()
+                                        .collect();
+                                    request = Some(WriteAction::SetWearing {
+                                        name: item.name.clone(),
+                                        wear: false,
+                                        worn: list,
+                                        evicted: Vec::new(),
+                                    });
+                                }
+                            } else if ui.small_button("Wear").clicked() {
+                                match models::wear_item(&bundle.data.assets, &item.worn()) {
+                                    Ok((list, evicted)) => {
+                                        request = Some(WriteAction::SetWearing {
+                                            name: item.name.clone(),
+                                            wear: true,
+                                            worn: list,
+                                            evicted,
+                                        });
+                                    }
+                                    Err(why) => refused = Some(why),
+                                }
+                            }
+                        });
+                    }
+                });
+                if let Some(why) = refused {
+                    app.notice = Some((false, why));
+                }
+                if let Some(action) = request {
+                    app.ask(action);
+                }
+            }
+            if page.next.is_some() {
+                ui.add_space(4.0);
+                if app.avatar.wear.loading_more {
+                    muted(ui, "Loading more…");
+                } else if ui.button("Load more").clicked() {
+                    app.load_wear(type_id, true);
+                }
+            }
+        }
+        Load::Err(error) => {
+            failed(ui, &error);
+            if ui.button("Retry").clicked() {
+                app.load_wear(type_id, false);
+            }
+        }
+        Load::Busy => waiting(ui, "your items"),
+        Load::Idle => {
+            app.load_wear(type_id, false);
+            waiting(ui, "your items");
+        }
+    }
+}
+
 /// Accessory adjustment: pick a worn hat or accessory, move / turn / size it with
 /// sliders inside the site's own limits, then save it to the account.
-fn adjuster(app: &mut App, ui: &mut Ui, bundle: &crate::api::models::AvatarBundle) {
+fn adjuster(app: &mut App, ui: &mut Ui, bundle: &models::AvatarBundle) {
     let adjustable: Vec<(u64, String, String)> = bundle
         .data
         .assets
