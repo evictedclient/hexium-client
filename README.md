@@ -28,6 +28,11 @@ Not affiliated with hexium.wtf or Roblox.
   off any item through `POST avatar/v1/avatar/set-wearing-assets`. The site's limits
   apply (3 hair, 8 other accessories, 8 emotes, one of each other slot), and the dialog
   says what comes off to make room.
+- **Toy Store**: boxes with random items on the site's `toys/v1/store` route: price,
+  rarity odds, the collector's checklist (✓ for items you own), pack sizes and recent
+  pulls. Buying boxes goes through the confirmation dialog, which shows the total price;
+  the receipt then reveals the items one card at a time, flags duplicates and shows your
+  new balance. Buying is disabled when you already own every item in the box.
 - **Social**: friends and friend requests, messages, trades with full trade details, and
   chat: your conversations and friends to start one with, with new messages and typing
   arriving live over the site's SignalR hub (`/chat`), falling back to polling when the
@@ -111,8 +116,9 @@ Not affiliated with hexium.wtf or Roblox.
   every six hours, install it next to themselves and run it from the next start (Settings → Updates).
 - **Make it yours**: pick an accent colour and background in Settings.
 
-Purchases are deliberately not supported: the site's buy flow includes an anti-bot
-proof that a native client would have to fake.
+Catalog purchases are deliberately not supported: the site's buy flow includes an
+anti-bot proof that a native client would have to fake. Toy Store boxes use the store's
+own `toys/v1/buy` call, with one confirmation before anything is sent.
 
 ## Build and run
 

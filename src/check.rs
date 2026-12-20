@@ -607,6 +607,42 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
         }
     );
 
+    // The Toy Store: login only, so a 401 here means the store needs a real session.
+    check!(
+        rows, client,
+        "toys/v1/store (toy store)",
+        &p("toys", "/v1/store"),
+        &[],
+        |status, value| {
+            let store = models::toy_store(value);
+            if store.boxes.is_empty() && !store.enabled {
+                warn(format!(
+                    "HTTP {status} · store closed or empty · keys: {}",
+                    keys(value)
+                ))
+            } else {
+                ok(format!(
+                    "HTTP {status} · {} box(es) · {} owned · revision {} · batches {:?}",
+                    store.boxes.len(),
+                    store.owned.len(),
+                    store.revision,
+                    store.batches
+                ))
+            }
+        }
+    );
+
+    check!(
+        rows, client,
+        "toys/v1/recent (toy store)",
+        &p("toys", "/v1/recent"),
+        &[],
+        |status, value| {
+            let page = models::toy_recent(value);
+            ok(format!("HTTP {status} · {} recent pull(s)", page.items.len()))
+        }
+    );
+
     // The wardrobe picker's list: the site's own host, not `/apisite`.
     check!(
         rows, client,

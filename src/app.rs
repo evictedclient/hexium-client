@@ -34,12 +34,13 @@ pub enum View {
     Bot,
     Resale,
     Trades,
+    Toys,
     Settings,
     Clothing,
 }
 
 impl View {
-    pub const ALL: [View; 18] = [
+    pub const ALL: [View; 19] = [
         View::Home,
         View::Games,
         View::Catalog,
@@ -56,6 +57,7 @@ impl View {
         View::Bot,
         View::Resale,
         View::Trades,
+        View::Toys,
         View::Settings,
         View::Clothing,
     ];
@@ -78,6 +80,7 @@ impl View {
             View::Bot => "Trade bot",
             View::Resale => "Resale bot",
             View::Trades => "Trades",
+            View::Toys => "Toy Store",
             View::Settings => "Settings",
             View::Clothing => "Clothing upload",
         }
@@ -128,6 +131,12 @@ pub enum Msg {
     Avatar(Res<models::AvatarBundle>),
     /// One page of the wardrobe list for one asset kind.
     WearPage { type_id: u64, append: bool, result: Res<models::WearPage> },
+    /// The Toy Store's boxes, odds and owned items.
+    ToyStore(Res<models::ToyStore>),
+    /// The Toy Store's recent pulls.
+    ToyRecent(Res<models::ToyRecentPage>),
+    /// A Toy Store purchase answered: the receipt, or why not.
+    ToyBought(Res<models::ToyReceipt>),
     Groups(Res<models::GroupsBundle>),
     GroupDetail(Res<models::GroupDetail>),
     Inventory(Res<models::InventoryBundle>),
@@ -284,6 +293,16 @@ pub enum WriteAction {
         worn: Vec<models::WornAsset>,
         evicted: Vec<String>,
     },
+    /// Buy `count` boxes from the Toy Store. One confirmation; the site opens the
+    /// boxes at once and returns what they gave.
+    BuyToyBox {
+        slug: String,
+        name: String,
+        count: u32,
+        price: u64,
+        revision: u64,
+        request_id: String,
+    },
 }
 
 impl WriteAction {
@@ -295,6 +314,13 @@ impl WriteAction {
             WriteAction::SetWearing { name, wear: true, .. } => format!("Wear \"{name}\""),
             WriteAction::SetWearing { name, wear: false, .. } => {
                 format!("Take off \"{name}\"")
+            }
+            WriteAction::BuyToyBox { name, count, .. } => {
+                if *count == 1 {
+                    format!("Buy \"{name}\"")
+                } else {
+                    format!("Buy {count} × \"{name}\"")
+                }
             }
             WriteAction::Follow { follow: true, .. } => "Follow user".to_string(),
             WriteAction::Follow { follow: false, .. } => "Unfollow user".to_string(),
@@ -398,6 +424,19 @@ impl WriteAction {
                     format!("\"{name}\" will be taken off your avatar.")
                 }
             }
+            WriteAction::BuyToyBox { name, count, price, .. } => {
+                let total = price.saturating_mul(*count as u64);
+                let boxes = if *count == 1 {
+                    "box".to_string()
+                } else {
+                    format!("{count} boxes")
+                };
+                format!(
+                    "You will buy {boxes} of \"{name}\" for {} R$ ({} R$ each).\n\nEach box gives one random item from the odds on the box page. You may get duplicates, and a repeat refunds its listed percentage. The Robux comes off your account at once.",
+                    crate::ui::money(total as i64),
+                    crate::ui::money(*price as i64)
+                )
+            }
             WriteAction::SetDescription { description } => {
                 if description.trim().is_empty() {
                     "Your profile description will be cleared.".to_string()
@@ -463,6 +502,7 @@ impl WriteAction {
             WriteAction::SetAccessoryAdjustment { .. } => "Save adjustment",
             WriteAction::SetWearing { wear: true, .. } => "Wear",
             WriteAction::SetWearing { wear: false, .. } => "Take off",
+            WriteAction::BuyToyBox { .. } => "Buy",
             WriteAction::MarkRead { read: true, .. } => "Mark read",
             WriteAction::MarkRead { read: false, .. } => "Mark unread",
             WriteAction::Archive { archive: true, .. } => "Archive",
@@ -854,6 +894,26 @@ pub struct WearState {
     pub loading_more: bool,
 }
 
+/// The Toy Store screen: the store, the box page open and the last receipt.
+#[derive(Default)]
+pub struct ToyStoreState {
+    pub data: Load<models::ToyStore>,
+    /// Slug of the box page open, when one is.
+    pub selected: Option<String>,
+    /// What the last purchase gave, shown above the store until closed.
+    pub receipt: Option<ToyReceiptView>,
+    pub recent: Load<models::ToyRecentPage>,
+}
+
+/// One finished Toy Store purchase, revealed card by card like the site does.
+#[derive(Clone)]
+pub struct ToyReceiptView {
+    pub box_name: String,
+    pub receipt: models::ToyReceipt,
+    /// How many cards are shown so far.
+    pub shown: usize,
+}
+
 /// The sliders for one worn accessory, before they are saved.
 #[derive(Clone)]
 pub struct AdjustDraft {
@@ -1175,6 +1235,38 @@ impl ChatState {
     }
 }
 
+/// A random-looking request id for a Toy Store purchase (the site uses
+/// `crypto.randomUUID()`). Sending the same id again lets the server answer the
+/// repeat instead of buying twice.
+pub fn new_request_id() -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let count = COUNTER.fetch_add(1, AtomicOrdering::Relaxed);
+    let mut bytes = [0u8; 16];
+    for half in 0..2 {
+        let mut hasher = DefaultHasher::new();
+        (nanos, count, half, std::process::id()).hash(&mut hasher);
+        bytes[half * 8..half * 8 + 8].copy_from_slice(&hasher.finish().to_be_bytes());
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
+}
+
 pub struct App {
     _runtime: tokio::runtime::Runtime,
     pub rt: tokio::runtime::Handle,
@@ -1204,6 +1296,7 @@ pub struct App {
     pub catalog: CatalogState,
     pub profile: ProfileState,
     pub avatar: AvatarState,
+    pub toys: ToyStoreState,
     pub groups: GroupsState,
     pub inventory: InventoryState,
     pub money: MoneyState,
@@ -1304,6 +1397,7 @@ impl App {
             catalog: CatalogState::default(),
             profile: ProfileState::default(),
             avatar: AvatarState::default(),
+            toys: ToyStoreState::default(),
             groups: GroupsState::default(),
             inventory: InventoryState::default(),
             money: MoneyState::default(),
@@ -1703,6 +1797,38 @@ impl App {
                     .await
                     .map_err(|error| error.to_string()),
             }
+        });
+    }
+
+    /// Loads the Toy Store (boxes, odds, owned items and revision). Login only.
+    pub fn load_toy_store(&mut self) {
+        if !self.toys.data.is_idle() {
+            return;
+        }
+        if self.me_id().is_none() {
+            return;
+        }
+        self.toys.data = Load::Busy;
+        let cx = self.cx();
+        let api = cx.api.clone();
+        cx.spawn(async move {
+            Msg::ToyStore(endpoints::toy_store(&api).await.map_err(|error| error.to_string()))
+        });
+    }
+
+    /// Loads the Toy Store's recent pulls.
+    pub fn load_toy_recent(&mut self) {
+        if !self.toys.recent.is_idle() {
+            return;
+        }
+        if self.me_id().is_none() {
+            return;
+        }
+        self.toys.recent = Load::Busy;
+        let cx = self.cx();
+        let api = cx.api.clone();
+        cx.spawn(async move {
+            Msg::ToyRecent(endpoints::toy_recent(&api).await.map_err(|error| error.to_string()))
         });
     }
 
@@ -3383,6 +3509,24 @@ impl App {
             });
             return;
         }
+        if let WriteAction::BuyToyBox { slug, count, revision, request_id, .. } = &action {
+            let (slug, count, revision, request_id) =
+                (slug.clone(), *count, *revision, request_id.clone());
+            let cx = self.cx();
+            let api = cx.api.clone();
+            cx.spawn(async move {
+                let result = endpoints::buy_toy_box(&api, &slug, count, revision, &request_id)
+                    .await
+                    .map_err(|error| match error {
+                        crate::api::ApiError::Network(detail) => format!(
+                            "{detail}. The purchase may or may not have gone through; refresh the Toy Store before trying again."
+                        ),
+                        other => other.to_string(),
+                    });
+                Msg::ToyBought(result)
+            });
+            return;
+        }
         let cx = self.cx();
         let api = cx.api.clone();
         cx.spawn(async move {
@@ -3442,6 +3586,7 @@ impl App {
                 // Handled above.
                 WriteAction::SendChat { .. } => Ok(()),
                 WriteAction::MassSend { .. } => Ok(()),
+                WriteAction::BuyToyBox { .. } => Ok(()),
             };
             let result = result.map_err(|error| match error {
                 // A write that lost its connection may still have landed.
@@ -3715,12 +3860,67 @@ impl App {
                 // The thread already shows it (Msg::ChatSent); no banner needed.
                 return;
             }
+            WriteAction::BuyToyBox { .. } => {
+                // Handled by Msg::ToyBought, which carries the receipt.
+                return;
+            }
             WriteAction::MassSend { plan } => {
                 self.trade_builder = None;
                 format!("Sending to {} owners, one every {} seconds. Progress is shown at the top.", plan.recipients.len(), plan.gap_secs)
             }
         };
         self.notice = Some((true, message));
+    }
+
+    /// A Toy Store purchase answered: show the receipt, mark the pulls as owned,
+    /// then reload the store and recent pulls for their new state.
+    fn finish_toy_buy(&mut self, result: Res<models::ToyReceipt>) {
+        match result {
+            Ok(receipt) => {
+                self.pending_write = None;
+                let pulls: Vec<u64> = receipt.pulls.iter().map(|pull| pull.id).collect();
+                let balance = receipt.balance;
+                if let Load::Ready(store) = &mut self.toys.data {
+                    match &receipt.owned {
+                        Some(owned) => store.owned = owned.clone(),
+                        None => {
+                            store.owned.extend(pulls);
+                            store.owned.sort_unstable();
+                            store.owned.dedup();
+                        }
+                    }
+                }
+                if let Load::Ready(session) = &mut self.session {
+                    session.currency.robux = balance as i64;
+                }
+                let box_name = self
+                    .toys
+                    .selected
+                    .as_deref()
+                    .and_then(|slug| self.toys.data.ready().and_then(|store| store.box_by_slug(slug)))
+                    .map(|shop_box| shop_box.name.clone())
+                    .unwrap_or_else(|| "Toy Store".to_string());
+                let count = receipt.pulls.len();
+                self.toys.receipt = Some(ToyReceiptView {
+                    box_name,
+                    receipt,
+                    shown: 1,
+                });
+                self.toys.data = Load::Idle;
+                self.toys.recent = Load::Idle;
+                self.load_toy_store();
+                self.load_toy_recent();
+                self.load_session();
+                self.notice = Some((true, format!("Opened {count} box(es).")));
+            }
+            Err(error) => match self.pending_write.as_mut() {
+                Some(pending) => {
+                    pending.sending = false;
+                    pending.error = Some(error);
+                }
+                None => self.notice = Some((false, error)),
+            },
+        }
     }
 
     fn set_friendship(&mut self, user_id: u64, status: &str) {
@@ -3933,6 +4133,10 @@ impl App {
                 self.friends.requests = Load::Idle;
             }
             View::Avatar => self.avatar.data = Load::Idle,
+            View::Toys => {
+                self.toys.data = Load::Idle;
+                self.toys.recent = Load::Idle;
+            }
             View::Groups => {
                 self.groups.data = Load::Idle;
                 self.groups.detail = Load::Idle;
@@ -3991,6 +4195,10 @@ impl App {
             View::Profile => self.load_profile(),
             View::Friends => self.load_friends(),
             View::Avatar => self.load_avatar(),
+            View::Toys => {
+                self.load_toy_store();
+                self.load_toy_recent();
+            }
             View::Groups => self.load_groups(),
             View::Inventory => self.load_inventory(),
             View::Money => self.load_money(),
@@ -4140,6 +4348,7 @@ impl App {
         self.catalog = CatalogState::default();
         self.profile = ProfileState::default();
         self.avatar = AvatarState::default();
+        self.toys = ToyStoreState::default();
         self.groups = GroupsState::default();
         self.inventory = InventoryState::default();
         self.money = MoneyState::default();
@@ -4319,6 +4528,9 @@ impl App {
                     }
                 }
             }
+            Msg::ToyStore(result) => self.toys.data = into_load(result),
+            Msg::ToyRecent(result) => self.toys.recent = into_load(result),
+            Msg::ToyBought(result) => self.finish_toy_buy(result),
             Msg::Groups(result) => self.groups.data = into_load(result),
             Msg::GroupDetail(result) => self.groups.detail = into_load(result),
             Msg::Inventory(result) => {

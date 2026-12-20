@@ -329,6 +329,7 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
             "games/v1 + games/v2 — sorts, game list, a user's games",
             "catalog/v1 — search, navigation menu, item details (POST)",
             "avatar/v1 — worn assets, scales, body colours, accessory adjustments (PUT), wear or take off items (POST)",
+            "toys/v1 — Toy Store boxes, odds, recent pulls, and buying boxes (POST)",
             "users/inventory/list-json — your items of one kind, for the wardrobe picker (legacy list from the site's avatar page)",
             "inventory/v1 — owned asset ids and collectibles",
             "groups/v1 + groups/v2 — groups, roles, wall posts",
@@ -346,8 +347,9 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
     ui.add_space(10.0);
     muted(
         ui,
-        "Not wired yet: purchases and Robux in trades. Those are write paths the capture \
-         never exercised, so this client stops at reading.",
+        "Not wired yet: catalog purchases and Robux in trades. Those are write paths the capture \
+         never exercised, so this client stops at reading. Toy Store boxes are bought through \
+         the site's own toys/v1/buy route, after a confirmation that shows the total price.",
     );
     muted(
         ui,
@@ -355,6 +357,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
     );
     muted(
         ui,
-        "Writes so far: follow and unfollow, friend requests (send, accept, decline) and unfriending, favourites, your status and description, game votes, message read state and archiving, sending private messages and replies, chat messages, accepting, declining or countering inbound trades, sending new trades, and listing collectibles for sale. Each one asks for confirmation before anything is sent.",
+        "Writes so far: follow and unfollow, friend requests (send, accept, decline) and unfriending, favourites, your status and description, game votes, message read state and archiving, sending private messages and replies, chat messages, accepting, declining or countering inbound trades, sending new trades, listing collectibles for sale, and buying Toy Store boxes. Each one asks for confirmation before anything is sent.",
     );
 }

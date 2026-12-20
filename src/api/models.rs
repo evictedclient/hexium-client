@@ -5,7 +5,7 @@
 //! unknown fields are ignored, numbers may arrive as strings, and each bundle
 //! (profile, games, catalog…) is assembled from whichever calls actually answered.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -995,6 +995,300 @@ pub fn accessory_adjustments(value: &Value) -> Vec<AccessoryAdjustment> {
     Vec::new()
 }
 
+// ---------------------------------------------------------------------------
+// Toy Store (`toys/v1/store`, `toys/v1/buy`, `toys/v1/recent`)
+// ---------------------------------------------------------------------------
+
+fn percent_at(value: &Value, key: &str) -> f64 {
+    match value.get(key) {
+        Some(Value::Number(number)) => number.as_f64().unwrap_or(0.0),
+        Some(Value::String(text)) => text.parse().unwrap_or(0.0),
+        _ => 0.0,
+    }
+}
+
+fn id_list(value: &Value, key: &str) -> Vec<u64> {
+    arr_at(value, key)
+        .iter()
+        .filter_map(|entry| {
+            entry
+                .as_u64()
+                .or_else(|| opt_num_at(entry, "id"))
+                .or_else(|| opt_num_at(entry, "assetId"))
+        })
+        .filter(|id| *id != 0)
+        .collect()
+}
+
+/// One rarity tier of a Toy Store box.
+#[derive(Debug, Clone, Default)]
+pub struct ToyTier {
+    pub name: String,
+    pub ids: Vec<u64>,
+    /// Chance of this rarity, in percent.
+    pub chance: f64,
+    /// Refund for a repeat of this rarity, in percent of the box price.
+    pub refund: f64,
+}
+
+impl ToyTier {
+    pub fn from_value(value: &Value) -> Self {
+        Self {
+            name: str_at(value, "name"),
+            ids: id_list(value, "ids"),
+            chance: percent_at(value, "chance"),
+            refund: percent_at(value, "refund"),
+        }
+    }
+}
+
+/// One box on sale in the Toy Store.
+#[derive(Debug, Clone, Default)]
+pub struct ToyBox {
+    pub slug: String,
+    pub name: String,
+    /// The shelf the box sits on (the site filters with `?shelf=`).
+    pub shelf: String,
+    pub description: String,
+    /// Price of one box in Robux.
+    pub price: u64,
+    /// Rarity tiers with their items, odds and repeat refund.
+    pub tiers: Vec<ToyTier>,
+}
+
+impl ToyBox {
+    pub fn from_value(value: &Value) -> Self {
+        Self {
+            slug: str_at(value, "slug"),
+            name: str_at(value, "name"),
+            shelf: str_at(value, "shelf"),
+            description: str_at(value, "description"),
+            price: num_at(value, "price"),
+            tiers: arr_at(value, "tiers")
+                .iter()
+                .map(ToyTier::from_value)
+                .collect(),
+        }
+    }
+
+    /// Every item this box can give, without repeats.
+    pub fn item_ids(&self) -> Vec<u64> {
+        let mut ids: Vec<u64> = self
+            .tiers
+            .iter()
+            .flat_map(|tier| tier.ids.iter().copied())
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    /// No item in any tier: the site shows "Out of stock".
+    pub fn out_of_stock(&self) -> bool {
+        self.tiers.iter().all(|tier| tier.ids.is_empty())
+    }
+
+    /// How many of the box's items you own, out of the total.
+    pub fn collected(&self, owned: &HashSet<u64>) -> (usize, usize) {
+        let ids = self.item_ids();
+        let have = ids.iter().filter(|id| owned.contains(id)).count();
+        (have, ids.len())
+    }
+}
+
+/// The whole Toy Store as `GET toys/v1/store` returns it: what is on sale, what
+/// you own, the pack sizes on offer and the revision a purchase must name.
+#[derive(Debug, Clone, Default)]
+pub struct ToyStore {
+    pub enabled: bool,
+    /// Slug of the featured box, when there is one.
+    pub featured: String,
+    /// 0 hides the Recent pulls section.
+    pub recent_limit: u64,
+    pub revision: u64,
+    /// Asset ids you already own among the boxes' items.
+    pub owned: Vec<u64>,
+    /// Pack sizes offered on each box page (the site's "Buy" / "Buy N" buttons).
+    pub batches: Vec<u32>,
+    /// Asset id -> item name, for the collector's checklist.
+    pub assets: HashMap<u64, String>,
+    pub boxes: Vec<ToyBox>,
+    /// Asset id -> thumbnail (filled by the endpoint, not the server).
+    pub icons: HashMap<u64, String>,
+}
+
+impl ToyStore {
+    pub fn from_value(value: &Value) -> Self {
+        Self {
+            enabled: bool_at(value, "enabled"),
+            featured: str_at(value, "featured"),
+            recent_limit: num_at(value, "recentLimit"),
+            revision: num_at(value, "revision"),
+            owned: id_list(value, "owned"),
+            batches: arr_at(value, "batches")
+                .iter()
+                .filter_map(Value::as_u64)
+                .filter(|count| *count > 0)
+                .map(|count| count as u32)
+                .collect(),
+            assets: toy_assets(value),
+            boxes: first_array(value, &["boxes"])
+                .iter()
+                .map(ToyBox::from_value)
+                .filter(|shop_box| !shop_box.slug.is_empty() || !shop_box.name.is_empty())
+                .collect(),
+            icons: HashMap::new(),
+        }
+    }
+
+    pub fn owned_set(&self) -> HashSet<u64> {
+        self.owned.iter().copied().collect()
+    }
+
+    pub fn box_by_slug(&self, slug: &str) -> Option<&ToyBox> {
+        self.boxes.iter().find(|shop_box| shop_box.slug == slug)
+    }
+}
+
+fn toy_assets(value: &Value) -> HashMap<u64, String> {
+    let mut assets = HashMap::new();
+    let Some(Value::Object(map)) = value.get("assets") else {
+        return assets;
+    };
+    for (key, entry) in map {
+        let Ok(id) = key.parse::<u64>() else { continue };
+        let name = match entry {
+            Value::String(text) => text.clone(),
+            Value::Object(_) => optional_text(entry, &["name", "Name"]).unwrap_or_default(),
+            _ => String::new(),
+        };
+        if id != 0 && !name.is_empty() {
+            assets.insert(id, name);
+        }
+    }
+    assets
+}
+
+/// The store body: `{ data: {...} }`, or the inner object itself.
+pub fn toy_store(value: &Value) -> ToyStore {
+    ToyStore::from_value(value.get("data").unwrap_or(value))
+}
+
+/// One item drawn from a Toy Store box.
+#[derive(Debug, Clone, Default)]
+pub struct ToyPull {
+    pub id: u64,
+    pub name: String,
+    pub rarity: String,
+    /// True when you already owned it; the listed refund applies.
+    pub duplicate: bool,
+    /// Refund in Robux for a duplicate.
+    pub refund: u64,
+}
+
+impl ToyPull {
+    pub fn from_value(value: &Value) -> Self {
+        Self {
+            id: opt_num_at(value, "id")
+                .or_else(|| opt_num_at(value, "assetId"))
+                .unwrap_or(0),
+            name: str_at(value, "name"),
+            rarity: str_at(value, "rarity"),
+            duplicate: bool_at(value, "duplicate"),
+            refund: num_at(value, "refund"),
+        }
+    }
+}
+
+/// What one purchase gave you: the items, and your balance afterwards.
+#[derive(Debug, Clone, Default)]
+pub struct ToyReceipt {
+    pub pulls: Vec<ToyPull>,
+    pub balance: u64,
+    /// The owned list after the buy, when the server sends one.
+    pub owned: Option<Vec<u64>>,
+    /// Asset id -> thumbnail (filled by the endpoint, not the server).
+    pub icons: HashMap<u64, String>,
+}
+
+impl ToyReceipt {
+    pub fn from_value(value: &Value) -> Self {
+        let owned = value.get("owned").and_then(Value::as_array).map(|list| {
+            list.iter()
+                .filter_map(|entry| {
+                    entry
+                        .as_u64()
+                        .or_else(|| opt_num_at(entry, "id"))
+                        .or_else(|| opt_num_at(entry, "assetId"))
+                })
+                .filter(|id| *id != 0)
+                .collect()
+        });
+        Self {
+            pulls: first_array(value, &["pulls"])
+                .iter()
+                .map(ToyPull::from_value)
+                .filter(|pull| pull.id != 0 || !pull.name.is_empty())
+                .collect(),
+            balance: num_at(value, "balance"),
+            owned,
+            icons: HashMap::new(),
+        }
+    }
+}
+
+/// The receipt body: `{ data: {...} }`, or the inner object itself.
+pub fn toy_receipt(value: &Value) -> ToyReceipt {
+    ToyReceipt::from_value(value.get("data").unwrap_or(value))
+}
+
+/// One row of the store's Recent pulls list.
+#[derive(Debug, Clone, Default)]
+pub struct ToyRecentPull {
+    pub asset_id: u64,
+    pub name: String,
+    pub username: String,
+    /// Slug of the box it came from.
+    pub slug: String,
+    pub rarity: String,
+}
+
+impl ToyRecentPull {
+    pub fn from_value(value: &Value) -> Self {
+        let asset_id = opt_num_at(value, "assetId")
+            .or_else(|| opt_num_at(value, "id"))
+            .unwrap_or(0);
+        Self {
+            asset_id,
+            name: str_at(value, "name"),
+            username: str_at(value, "username"),
+            slug: str_at(value, "slug"),
+            rarity: str_at(value, "rarity"),
+        }
+    }
+}
+
+/// Recent pulls plus their thumbnails.
+#[derive(Debug, Clone, Default)]
+pub struct ToyRecentPage {
+    pub items: Vec<ToyRecentPull>,
+    /// Asset id -> thumbnail.
+    pub icons: HashMap<u64, String>,
+}
+
+/// The recent body is a bare list in `data`, or an object holding `items`.
+pub fn toy_recent(value: &Value) -> ToyRecentPage {
+    let data = value.get("data").unwrap_or(value);
+    ToyRecentPage {
+        items: first_array(data, &["items"])
+            .iter()
+            .map(ToyRecentPull::from_value)
+            .filter(|pull| pull.asset_id != 0)
+            .collect(),
+        icons: HashMap::new(),
+    }
+}
+
 /// One entry of `avatar/v1/avatar-rules` `bodyColorsPalette`.
 #[derive(Debug, Clone, Default)]
 pub struct PaletteColour {
@@ -1874,5 +2168,64 @@ mod wear_tests {
         assert_eq!(page.items[0].type_id, 8);
         assert_eq!(page.items[0].asset_type, "Hat");
         assert_eq!(page.next.as_deref(), Some("10"));
+    }
+}
+
+#[cfg(test)]
+mod toys_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_store_shape() {
+        let value: Value = serde_json::from_str(
+            r##"{"data":{"enabled":true,"title":"Toy Store","featured":"starter","recentLimit":12,"revision":7,
+                "owned":[101],"batches":[1,3],"assets":{"101":"Red Cap","102":"Blue Hat"},
+                "boxes":[{"slug":"starter","name":"Starter Box","shelf":"Classic","description":"Three items","price":50,"color":"#f00","shade":"#900","plate":"#fff","label":"HEXIUM",
+                    "tiers":[{"name":"Rare","ids":[102],"chance":25.5,"refund":50},{"name":"Common","ids":[101,102],"chance":74.5,"refund":20}]}]}}"##,
+        )
+        .unwrap();
+        let store = toy_store(&value);
+        assert!(store.enabled);
+        assert_eq!((store.revision, store.recent_limit), (7, 12));
+        assert_eq!(store.owned, vec![101]);
+        assert_eq!(store.batches, vec![1, 3]);
+        assert_eq!(store.assets.get(&101).map(String::as_str), Some("Red Cap"));
+        assert_eq!(store.boxes.len(), 1);
+        let shop_box = &store.boxes[0];
+        assert_eq!(shop_box.slug, "starter");
+        assert_eq!(shop_box.price, 50);
+        assert_eq!(shop_box.tiers.len(), 2);
+        assert_eq!(shop_box.tiers[0].chance, 25.5);
+        assert_eq!(shop_box.tiers[0].refund, 50.0);
+        assert!(!shop_box.out_of_stock());
+        // Two different items, even though one is in both tiers.
+        assert_eq!(shop_box.item_ids(), vec![101, 102]);
+        let owned = store.owned_set();
+        assert_eq!(shop_box.collected(&owned), (1, 2));
+    }
+
+    #[test]
+    fn reads_the_receipt_and_recent_list() {
+        let receipt: Value = serde_json::from_str(
+            r#"{"data":{"pulls":[{"id":101,"name":"Red Cap","rarity":"Common","duplicate":true,"refund":10},{"id":103,"name":"Gold Crown","rarity":"Elite","duplicate":false,"refund":0}],"balance":440,"owned":[101,103]}}"#,
+        )
+        .unwrap();
+        let receipt = toy_receipt(&receipt);
+        assert_eq!(receipt.balance, 440);
+        assert_eq!(receipt.pulls.len(), 2);
+        assert!(receipt.pulls[0].duplicate);
+        assert_eq!(receipt.pulls[0].refund, 10);
+        assert_eq!(receipt.pulls[1].rarity, "Elite");
+        assert_eq!(receipt.owned, Some(vec![101, 103]));
+
+        let recent: Value = serde_json::from_str(
+            r#"{"data":[{"id":9,"assetId":202,"name":"Blue Hat","username":"someone","slug":"starter","rarity":"Uncommon","createdAt":"2026-12-20T19:00:00Z"}]}"#,
+        )
+        .unwrap();
+        let page = toy_recent(&recent);
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].asset_id, 202);
+        assert_eq!(page.items[0].username, "someone");
+        assert_eq!(page.items[0].slug, "starter");
     }
 }

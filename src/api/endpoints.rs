@@ -949,6 +949,62 @@ pub async fn owned_wear_page(
     Ok(page)
 }
 
+/// The Toy Store: boxes, prices, odds, what you already own and its revision.
+/// Login only (the route answers 401 without a session).
+pub async fn toy_store(client: &ApiClient) -> Result<ToyStore> {
+    let value = client.get(&api("toys", "/v1/store")).await?;
+    let mut store = super::models::toy_store(&value);
+    let ids: Vec<u64> = store
+        .boxes
+        .iter()
+        .flat_map(|shop_box| shop_box.item_ids())
+        .collect();
+    if let Ok(icons) = asset_icons(client, &ids).await {
+        store.icons = icons;
+    }
+    Ok(store)
+}
+
+/// One Toy Store purchase: `count` boxes of `slug` against `revision`. `request_id`
+/// is the idempotency key the site makes with `crypto.randomUUID()`: send the same
+/// one again for the same try, make a new one for the next.
+pub async fn buy_toy_box(
+    client: &ApiClient,
+    slug: &str,
+    count: u32,
+    revision: u64,
+    request_id: &str,
+) -> Result<ToyReceipt> {
+    let value = client
+        .post(
+            &api("toys", "/v1/buy"),
+            Some(json!({
+                "slug": slug,
+                "count": count,
+                "revision": revision,
+                "requestId": request_id,
+            })),
+        )
+        .await?;
+    let mut receipt = super::models::toy_receipt(&value);
+    let ids: Vec<u64> = receipt.pulls.iter().map(|pull| pull.id).collect();
+    if let Ok(icons) = asset_icons(client, &ids).await {
+        receipt.icons = icons;
+    }
+    Ok(receipt)
+}
+
+/// Recent pulls by everyone. The site's Toy Store shows them and refreshes every 30 s.
+pub async fn toy_recent(client: &ApiClient) -> Result<ToyRecentPage> {
+    let value = client.get(&api("toys", "/v1/recent")).await?;
+    let mut page = super::models::toy_recent(&value);
+    let ids: Vec<u64> = page.items.iter().map(|pull| pull.asset_id).collect();
+    if let Ok(icons) = asset_icons(client, &ids).await {
+        page.icons = icons;
+    }
+    Ok(page)
+}
+
 pub async fn owned_asset_ids(client: &ApiClient, id: u64) -> Result<Vec<u64>> {
     let value = client
         .get(&api("inventory", &format!("/v1/users/{id}/owned-asset-ids")))
