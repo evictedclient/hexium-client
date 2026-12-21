@@ -23,10 +23,20 @@ jobs:
     runs-on: windows-latest
     env:
       VERSION: 0.2.${{ github.run_number }}
-      # The C runtime inside the exe: no Visual C++ redistributable needed.
-      RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v4
+
+      # The C runtime inside the exe: no Visual C++ redistributable needed.
+      # Remap the runner paths so the exe does not show the build machine and user.
+      - name: Set RUSTFLAGS
+        shell: pwsh
+        run: |
+          $flags = @(
+            "-C target-feature=+crt-static",
+            "--remap-path-prefix=$($env:GITHUB_WORKSPACE)=.",
+            "--remap-path-prefix=$($env:USERPROFILE)=~"
+          ) -join " "
+          "RUSTFLAGS=$flags" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - uses: dtolnay/rust-toolchain@stable
 

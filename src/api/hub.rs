@@ -101,8 +101,9 @@ type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStre
 /// Negotiates, opens the socket and completes the handshake.
 async fn open(api: &ApiClient) -> Result<Socket, String> {
     // 1. Negotiate (same origin, cookie auth).
+    let negotiate_path = obfstr::obfstr!("/chat/negotiate?negotiateVersion=1").to_string();
     let negotiated = api
-        .post("/chat/negotiate?negotiateVersion=1", None)
+        .post(&negotiate_path, None)
         .await
         .map_err(|error| format!("negotiate failed: {error}"))?;
     let token = negotiated
@@ -115,7 +116,7 @@ async fn open(api: &ApiClient) -> Result<Socket, String> {
     // 2. Open the WebSocket with the session cookie.
     let origin = api.origin().to_string();
     let ws_origin = origin.replacen("https://", "wss://", 1).replacen("http://", "ws://", 1);
-    let url = format!("{ws_origin}/chat?id={}", encode(&token));
+    let url = format!("{ws_origin}{}{}", obfstr::obfstr!("/chat?id="), encode(&token));
     let mut request = url
         .into_client_request()
         .map_err(|error| format!("bad hub address: {error}"))?;
@@ -126,9 +127,8 @@ async fn open(api: &ApiClient) -> Result<Socket, String> {
             HeaderValue::from_str(&cookie).map_err(|_| "cookie is not a valid header")?,
         );
     }
-    if let Ok(value) = HeaderValue::from_str(&super::user_agent()) {
-        headers.insert("User-Agent", value);
-    }
+    let agent = HeaderValue::from_str(&super::user_agent()).map_err(|_| "bad user agent")?;
+    headers.insert("User-Agent", agent);
     if let Ok(value) = HeaderValue::from_str(&origin) {
         headers.insert("Origin", value);
     }

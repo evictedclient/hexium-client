@@ -174,7 +174,7 @@ pub async fn fetch() -> Result<Values, String> {
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
-        .get(format!("{}/catalog", base_url()))
+        .get(format!("{}{}", base_url(), obfstr::obfstr!("/catalog")))
         .send()
         .await
         .map_err(|error| format!("could not reach Heximons: {error}"))?;
@@ -400,11 +400,11 @@ pub async fn fetch_player(user_id: u64) -> Result<Option<PlayerStats>, String> {
 }
 
 pub fn player_url(user_id: u64) -> String {
-    format!("{}/player/{user_id}", base_url())
+    format!("{}{}{user_id}", base_url(), obfstr::obfstr!("/player/"))
 }
 
 pub fn item_url(asset_id: u64) -> String {
-    format!("{}/item/{asset_id}", base_url())
+    format!("{}{}{asset_id}", base_url(), obfstr::obfstr!("/item/"))
 }
 
 #[cfg(test)]
@@ -575,7 +575,8 @@ pub fn parse_value_changes(html: &str) -> Result<Vec<ValueChange>, String> {
 }
 
 pub async fn fetch_value_changes() -> Result<Vec<ValueChange>, String> {
-    parse_value_changes(&page("/valuechanges").await?)
+    let path = obfstr::obfstr!("/valuechanges").to_string();
+    parse_value_changes(&page(&path).await?)
 }
 
 /// One detected sale: RAP before and after. The sale price follows from the
@@ -616,7 +617,8 @@ pub fn parse_market(html: &str) -> Result<Vec<MarketSale>, String> {
 }
 
 pub async fn fetch_market() -> Result<Vec<MarketSale>, String> {
-    parse_market(&page("/marketactivity").await?)
+    let path = obfstr::obfstr!("/marketactivity").to_string();
+    parse_market(&page(&path).await?)
 }
 
 /// A trade ad: what someone offers and which items they want.
@@ -663,7 +665,8 @@ pub fn parse_trade_ads(html: &str) -> Result<Vec<TradeAd>, String> {
 }
 
 pub async fn fetch_trade_ads() -> Result<Vec<TradeAd>, String> {
-    parse_trade_ads(&page("/trades").await?)
+    let path = obfstr::obfstr!("/trades").to_string();
+    parse_trade_ads(&page(&path).await?)
 }
 
 /// One leaderboard row.
@@ -679,11 +682,11 @@ pub struct Ranked {
 /// The leaderboard has no data list: each row is a link to the player whose
 /// text reads "<name> Rank #N Value R$ X RAP R$ Y".
 pub fn parse_leaderboard(html: &str) -> Vec<Ranked> {
-    const LINK: &str = "href=\"/player/";
+    let link = obfstr::obfstr!("href=\"/player/").to_string();
     let mut rows = Vec::new();
     let mut rest = html;
-    while let Some(at) = rest.find(LINK) {
-        rest = &rest[at + LINK.len()..];
+    while let Some(at) = rest.find(link.as_str()) {
+        rest = &rest[at + link.len()..];
         let Some(id_end) = rest.find('"') else { break };
         let Ok(player_id) = rest[..id_end].parse::<u64>() else { continue };
         let Some(close) = rest.find("</a>") else { break };
@@ -738,8 +741,10 @@ fn html_unescape(text: &str) -> String {
 
 /// Both leaderboard pages (100 ranked players).
 pub async fn fetch_leaderboard() -> Result<Vec<Ranked>, String> {
-    let mut rows = parse_leaderboard(&page("/leaderboard").await?);
-    if let Ok(second) = page("/leaderboard/2").await {
+    let first_path = obfstr::obfstr!("/leaderboard").to_string();
+    let mut rows = parse_leaderboard(&page(&first_path).await?);
+    let second_path = obfstr::obfstr!("/leaderboard/2").to_string();
+    if let Ok(second) = page(&second_path).await {
         rows.extend(parse_leaderboard(&second));
         rows.sort_by_key(|row| row.rank);
         rows.dedup_by_key(|row| row.rank);

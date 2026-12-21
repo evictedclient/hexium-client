@@ -54,8 +54,9 @@ pub async fn launch(api: &ApiClient, place_id: u64, job_id: Option<&str>) -> Res
     if let Some(job) = job_id {
         query.push(("jobId", job.to_string()));
     }
+    let path = obfstr::obfstr!("/game/get-join-script").to_string();
     let body = api
-        .get_text("/game/get-join-script", &query)
+        .get_text(&path, &query)
         .await
         .map_err(|error: ApiError| error.to_string())?;
     let url = launch_url(&body, place_id, job_id)?;

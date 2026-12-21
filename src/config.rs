@@ -226,10 +226,10 @@ impl Config {
     /// Accepts the raw value, a `name=value` pair, or a pasted Set-Cookie line.
     pub fn normalize_cookie(input: &str) -> String {
         let mut value = input.trim().trim_matches('"').trim();
-        if let Some(rest) = value.strip_prefix(".ROBLOSECURITY=") {
+        if let Some(rest) = value.strip_prefix(obfstr::obfstr!(".ROBLOSECURITY=")) {
             value = rest;
         }
-        if let Some(rest) = value.strip_prefix("ROBLOSECURITY=") {
+        if let Some(rest) = value.strip_prefix(obfstr::obfstr!("ROBLOSECURITY=")) {
             value = rest;
         }
         if let Some((head, _)) = value.split_once(';') {
@@ -452,5 +452,21 @@ pub struct ResaleConfig {
 impl Default for ResaleConfig {
     fn default() -> Self {
         Self { undercut: 1, min_price: 1, cycle_minutes: 10, gap_secs: 5, skip_kept: true }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The obfuscated constants decode to the real values at run time.
+    #[test]
+    fn obfuscated_defaults_decode() {
+        assert_eq!(default_origin(), "https://hexium.wtf");
+        assert_eq!(default_account_server(), "https://hexium-auth.132.145.26.29.sslip.io");
+        assert_eq!(crate::api::user_agent(), "Roblox2016/1.0");
+        assert_eq!(crate::api::session_cookie(), ".ROBLOSECURITY");
+        assert_eq!(crate::values::base_url(), "https://heximons.lol");
+        assert_eq!(Config::normalize_cookie("ROBLOSECURITY=abc; path=/"), "abc");
     }
 }

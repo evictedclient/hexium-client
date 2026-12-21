@@ -848,7 +848,7 @@ async fn run_all(client: &ApiClient) -> Vec<Row> {
         let (verdict, detail) = if place == 0 {
             (Verdict::Warn, "skipped · no place id in the game list".to_string())
         } else {
-            match client.get_text("/game/get-join-script", &[("placeId", place.to_string())]).await {
+            match client.get_text(obfstr::obfstr!("/game/get-join-script"), &[("placeId", place.to_string())]).await {
                 // The URL holds a sign-in ticket: report its shape only.
                 Ok(body) => match crate::play::launch_url(&body, place, None) {
                     Ok(url) => {
