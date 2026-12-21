@@ -878,20 +878,47 @@ pub async fn avatar_bundle(client: &ApiClient, id: u64) -> Result<AvatarBundle> 
     })
 }
 
-/// Fetch metadata headers sent with both accessory adjustment calls.
-const FETCH_HEADERS: [(&str, &str); 3] = [
-    ("sec-fetch-site", "same-origin"),
-    ("sec-fetch-mode", "cors"),
-    ("sec-fetch-dest", "empty"),
-];
+/// The headers a browser sends from `/my/avatar/adjust` on the accessory adjustment
+/// calls. The cookie and `x-csrf-token` headers come from `ApiClient` as usual, and the
+/// PUT's JSON body adds `content-type: application/json`.
+fn adjustment_headers<'a>(
+    origin: &'a str,
+    referer: &'a str,
+    user_agent: &'a str,
+) -> Vec<(&'a str, &'a str)> {
+    vec![
+        ("accept", "application/json, text/plain, */*"),
+        ("accept-language", "en-GB,en-US;q=0.9,en;q=0.8"),
+        ("cache-control", "no-cache"),
+        ("pragma", "no-cache"),
+        ("sec-fetch-site", "same-origin"),
+        ("sec-fetch-mode", "cors"),
+        ("sec-fetch-dest", "empty"),
+        ("origin", origin),
+        ("referer", referer),
+        ("user-agent", user_agent),
+    ]
+}
+
+/// The desktop Chrome user agent string a browser sends (obfuscated in the exe).
+fn browser_user_agent() -> String {
+    obfstr::obfstr!(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+    )
+    .to_string()
+}
 
 /// `getAccessoryAdjustments`: the move, turn and size saved for each accessory.
 /// Empty is a normal answer: the site sends nothing when you have not adjusted any.
 pub async fn accessory_adjustments(client: &ApiClient) -> Result<Vec<AccessoryAdjustment>> {
+    let origin = client.origin().to_string();
+    let referer = format!("{origin}/my/avatar/adjust");
+    let user_agent = browser_user_agent();
+    let headers = adjustment_headers(&origin, &referer, &user_agent);
     let value = client
         .get_with_headers(
             &api("avatar", "/v1/avatar/accessory-adjustments"),
-            &FETCH_HEADERS,
+            &headers,
         )
         .await?;
     Ok(super::models::accessory_adjustments(&value))
@@ -910,11 +937,15 @@ pub async fn set_accessory_adjustment(
         "rotation": axis_object(adjustment.rotation),
         "scale": axis_object(adjustment.scale),
     });
+    let origin = client.origin().to_string();
+    let referer = format!("{origin}/my/avatar/adjust");
+    let user_agent = browser_user_agent();
+    let headers = adjustment_headers(&origin, &referer, &user_agent);
     client
         .put_with_headers(
             &api("avatar", "/v1/avatar/accessory-adjustments"),
             Some(body),
-            &FETCH_HEADERS,
+            &headers,
         )
         .await?;
     Ok(())
@@ -1901,7 +1932,7 @@ pub async fn chat_send(client: &ApiClient, conversation: u64, text: &str) -> Res
 /// time from `start`.
 pub async fn game_servers(client: &ApiClient, place: u64, start: u64) -> Result<ServerPage> {
     let query = [("placeId", place.to_string()), ("startIndex", start.to_string())];
-    let value = client.get_query("/games/getgameinstancesjson", &query).await?;
+    let value = client.get_query(obfstr::obfstr!("/games/getgameinstancesjson"), &query).await?;
     let servers: Vec<GameServer> = arr_at(&value, "Collection")
         .iter()
         .map(GameServer::from_value)
@@ -1934,7 +1965,7 @@ pub async fn find_server_of(client: &ApiClient, place: u64, user: u64) -> Result
     let mut start = 0u64;
     for _ in 0..20 {
         let query = [("placeId", place.to_string()), ("startIndex", start.to_string())];
-        let value = client.get_query("/games/getgameinstancesjson", &query).await?;
+        let value = client.get_query(obfstr::obfstr!("/games/getgameinstancesjson"), &query).await?;
         let servers: Vec<GameServer> = arr_at(&value, "Collection").iter().map(GameServer::from_value).collect();
         if let Some(server) = servers
             .iter()

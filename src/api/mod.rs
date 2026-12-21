@@ -385,11 +385,23 @@ impl ApiClient {
         extra_headers: &[(&str, &str)],
     ) -> Result<(StatusCode, String, bool)> {
 
-        let mut request = self
-            .http
-            .request(method.clone(), self.url(path))
-            .header("user-agent", user_agent())
-            .header("accept", "application/json, text/plain, */*");
+        let extra = |name: &str| -> Option<&str> {
+            extra_headers
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(name))
+                .map(|(_, value)| *value)
+        };
+        let mut request = match extra("user-agent") {
+            Some(value) => self.http.request(method.clone(), self.url(path)).header("user-agent", value),
+            None => self
+                .http
+                .request(method.clone(), self.url(path))
+                .header("user-agent", user_agent()),
+        };
+        request = match extra("accept") {
+            Some(value) => request.header("accept", value),
+            None => request.header("accept", "application/json, text/plain, */*"),
+        };
         if !query.is_empty() {
             request = request.query(query);
         }
@@ -400,6 +412,9 @@ impl ApiClient {
             request = request.header("x-csrf-token", token);
         }
         for (name, value) in extra_headers {
+            if name.eq_ignore_ascii_case("accept") || name.eq_ignore_ascii_case("user-agent") {
+                continue;
+            }
             request = request.header(*name, *value);
         }
         if let Some(payload) = body {
@@ -616,7 +631,7 @@ impl ApiClient {
             .header("user-agent", user_agent());
         if url.contains("roblox.com") {
             if let Some(cookie) = self.roblox_cookie.read().ok().and_then(|g| g.clone()) {
-                request = request.header("cookie", format!(".ROBLOSECURITY={cookie}"));
+                request = request.header("cookie", format!("{}={cookie}", session_cookie()));
             }
         }
         let response = request
