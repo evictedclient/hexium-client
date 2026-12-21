@@ -145,6 +145,7 @@ pub fn dock(app: &mut App, cx: &Ctx, ctx: &egui::Context) {
                             &detail.asset_type
                         },
                     );
+                    muted(ui, &format!("Asset ID {}", detail.id));
 
                     if let Some(tag) = detail.limited_tag() {
                         ui::pill(ui, tag, GOLD);
