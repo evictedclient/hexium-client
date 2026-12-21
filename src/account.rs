@@ -84,10 +84,6 @@ impl AccountClient {
         }
     }
 
-    pub fn base(&self) -> &str {
-        &self.base
-    }
-
     pub fn set_token(&self, token: Option<&str>) {
         if let Ok(mut stored) = self.token.write() {
             *stored = token.map(str::to_string);

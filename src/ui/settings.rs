@@ -12,10 +12,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
             let role = if user.is_owner() { "Owner" } else { "Member" };
             muted(ui, &format!("Signed in as {} · {role}", user.username));
         }
-        ui.horizontal(|ui| {
-            muted(ui, "Server");
-            ui.label(RichText::new(app.account.base()).monospace().size(11.0));
-        });
         ui.add_space(4.0);
         if ui.button("Sign out of app").clicked() {
             app.account_sign_out();
@@ -91,7 +87,6 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
                 app.cfg.save();
             }
         });
-        muted(ui, "Used only to download clothing templates from assetdelivery.roblox.com. Never sent to hexium.");
     });
 
     h2(ui, "Make it yours");

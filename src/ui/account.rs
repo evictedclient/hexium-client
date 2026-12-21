@@ -178,13 +178,6 @@ pub fn gate(app: &mut App, ctx: &egui::Context) {
                                 }
                             });
                     }
-
-                    ui.add_space(12.0);
-                    ui.label(
-                        RichText::new(format!("Account server: {}", app.account.base()))
-                            .size(11.0)
-                            .color(ui::FAINT),
-                    );
                 });
             });
         });

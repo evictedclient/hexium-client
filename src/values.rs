@@ -1,10 +1,10 @@
-//! Item values from Heximons, a community values site for Hexium limiteds.
+//! Item values from heximons.lol, a community values site for Hexium limiteds.
 //!
 //! Its catalog page embeds every tracked limited as `var item_details = {...}`,
 //! plain JSON keyed `"1:<assetId>"` with a fixed field order. The asset id is the
 //! same as on hexium.wtf. The client reads that page now and then (at most every
-//! 15 minutes, cached on disk) and identifies itself in its user agent. Requests
-//! use public pages and do not send the Hexium session cookie.
+//! 15 minutes, cached on disk), sends no cookie or account data there, and says
+//! who it is in its user agent.
 
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const BASE_URL: &str = "https://hexiumtrades.pp.ua/heximons";
+pub const BASE_URL: &str = "https://heximons.lol";
 const USER_AGENT: &str = "hexium-client (desktop app; reads values for its user)";
 pub const REFRESH: Duration = Duration::from_secs(15 * 60);
 
@@ -674,7 +674,7 @@ pub struct Ranked {
 /// The leaderboard has no data list: each row is a link to the player whose
 /// text reads "<name> Rank #N Value R$ X RAP R$ Y".
 pub fn parse_leaderboard(html: &str) -> Vec<Ranked> {
-    const LINK: &str = "href=\"/heximons/player/";
+    const LINK: &str = "href=\"/player/";
     let mut rows = Vec::new();
     let mut rest = html;
     while let Some(at) = rest.find(LINK) {
@@ -782,8 +782,8 @@ mod page_tests {
 
     #[test]
     fn leaderboard_rows() {
-        let html = r#"<a href="/heximons/player/12"><div><span>Big &amp; Rich</span></div><div>Rank</div><div>#1</div><div>Value</div><div>R$ 350,731</div><div>RAP</div><div>R$ 276,588</div></a>
-            <a href="/heximons/player/34"><span>Second</span> Rank #2 Value R$ 333,316 RAP R$ 259,008</a><a href="/heximons/player/99">nav link</a>"#;
+        let html = r#"<a href="/player/12"><div><span>Big &amp; Rich</span></div><div>Rank</div><div>#1</div><div>Value</div><div>R$ 350,731</div><div>RAP</div><div>R$ 276,588</div></a>
+            <a href="/player/34"><span>Second</span> Rank #2 Value R$ 333,316 RAP R$ 259,008</a><a href="/player/99">nav link</a>"#;
         let rows = parse_leaderboard(html);
         assert_eq!(rows.len(), 2);
         assert_eq!(
