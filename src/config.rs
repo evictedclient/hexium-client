@@ -1,11 +1,12 @@
-//! Local settings. The session cookie is the only sensitive value and it lives
-//! here, outside the repository, in the OS config directory.
+//! Local settings. The session cookie and the account token are sensitive values
+//! and live here, outside the repository, in the OS config directory.
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_ORIGIN: &str = "https://hexium.wtf";
+pub const DEFAULT_ACCOUNT_SERVER: &str = "https://hexium-auth.132.145.26.29.sslip.io";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -13,6 +14,12 @@ pub struct Config {
     pub origin: String,
     #[serde(default)]
     pub session_cookie: Option<String>,
+    /// Base URL of the Hexium account backend.
+    #[serde(default = "default_account_server")]
+    pub account_server: String,
+    /// Bearer token for the account backend; `None` until signed in.
+    #[serde(default)]
+    pub account_token: Option<String>,
     #[serde(default = "default_theme")]
     pub theme: String,
     /// Accent colour key, one of `ui::ACCENTS`.
@@ -122,6 +129,10 @@ fn default_origin() -> String {
     DEFAULT_ORIGIN.to_string()
 }
 
+fn default_account_server() -> String {
+    DEFAULT_ACCOUNT_SERVER.to_string()
+}
+
 fn default_theme() -> String {
     "midnight".to_string()
 }
@@ -135,6 +146,8 @@ impl Default for Config {
         Self {
             origin: default_origin(),
             session_cookie: None,
+            account_server: default_account_server(),
+            account_token: None,
             theme: default_theme(),
             accent: default_accent(),
             window_width: default_width(),
@@ -188,6 +201,9 @@ pub fn load() -> Config {
 
     if config.origin.trim().is_empty() {
         config.origin = default_origin();
+    }
+    if config.account_server.trim().is_empty() {
+        config.account_server = default_account_server();
     }
     if config.session_cookie.is_none() {
         if let Ok(from_env) = std::env::var("HEXIUM_COOKIE") {

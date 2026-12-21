@@ -1,0 +1,23 @@
+[Unit]
+Description=Hexium client account backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ubuntu/hexium-auth
+ExecStart=/usr/bin/python3 /home/ubuntu/hexium-auth/hexium_auth.py serve
+Restart=on-failure
+RestartSec=3
+Environment=HEXIUM_AUTH_DB=/home/ubuntu/hexium-auth/data.db
+Environment=HEXIUM_AUTH_PUBLIC_URL=https://hexium-auth.132.145.26.29.sslip.io
+Environment=HEXIUM_AUTH_HOST=127.0.0.1
+Environment=HEXIUM_AUTH_PORT=8790
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/ubuntu/hexium-auth
+
+[Install]
+WantedBy=default.target

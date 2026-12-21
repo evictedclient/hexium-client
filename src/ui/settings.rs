@@ -6,6 +6,22 @@ use crate::ui::{self, h1, h2, muted, Ctx, DANGER, GREEN, MUTED};
 pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
     h1(ui, "Settings");
 
+    h2(ui, "App account");
+    ui::tile(ui, 620.0, |ui| {
+        if let Some(user) = app.account_user.ready() {
+            let role = if user.is_owner() { "Owner" } else { "Member" };
+            muted(ui, &format!("Signed in as {} · {role}", user.username));
+        }
+        ui.horizontal(|ui| {
+            muted(ui, "Server");
+            ui.label(RichText::new(app.account.base()).monospace().size(11.0));
+        });
+        ui.add_space(4.0);
+        if ui.button("Sign out of app").clicked() {
+            app.account_sign_out();
+        }
+    });
+
     h2(ui, "Your session");
     ui::tile(ui, 620.0, |ui| {
         match app.cfg.masked_session() {
@@ -38,7 +54,7 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
                 Some(false) => ui::pill(ui, "REJECTED", DANGER),
                 None => {}
             }
-            if ui.button("Sign out").clicked() {
+            if ui.button("Sign out of Hexium").clicked() {
                 app.sign_out();
             }
         });

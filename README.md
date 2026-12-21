@@ -8,6 +8,10 @@ Not affiliated with hexium.wtf or Roblox.
 
 ## What it does
 
+- **App account**: at start, sign in to your Hexium client account with a username and
+  password, or sign up with an invite link from the owner. This is separate from your
+  hexium.wtf session cookie. The owner account also gets an **Invites** screen (under App)
+  to create single-use invite links, copy them and revoke unused ones.
 - **Home**: a dashboard with your balances, what needs answering (messages, friend
   requests, trade offers), friends online and site events.
 - **Browse**: games, the catalog (with item details; limiteds show a RAP and sales history chart
@@ -134,9 +138,28 @@ cargo build --release
 target/release/hexium-client.exe
 ```
 
-Sign in by pasting your `.ROBLOSECURITY` cookie value for hexium.wtf. It is stored in
-`%APPDATA%\hexium-client\config.json` (or read from the `HEXIUM_COOKIE` environment
+First sign in to your Hexium client account, or sign up with an invite link from the owner
+(each link works once). The account token is stored in
+`%APPDATA%\hexium-client\config.json`. Then paste your `.ROBLOSECURITY` cookie value for
+hexium.wtf. It is stored in the same file (or read from the `HEXIUM_COOKIE` environment
 variable) and is only ever sent to hexium.wtf. Never share it: it is your account.
+
+## Account backend
+
+`backend/hexium_auth.py` is a small Python + SQLite backend for the app accounts and
+invites. On the Oracle server it runs as a user service (`backend/hexium-auth.service`)
+on `127.0.0.1:8790` behind Caddy at `https://hexium-auth.132.145.26.29.sslip.io`.
+
+Create the owner account on the server (it asks for the password twice, hidden):
+
+```
+cd ~/hexium-auth
+python3 hexium_auth.py create-owner <name>
+```
+
+Reset a password with `python3 hexium_auth.py reset-password <name>`. The database is
+`~/hexium-auth/data.db`. The client reads the backend URL from `account_server` in its
+config file.
 
 ## Endpoint check
 
@@ -153,4 +176,6 @@ endpoint (plus checks that a game's join ticket turns into a launch URL, without
   retry of writes), the chat hub client (`hub.rs`), endpoint wrappers (`endpoints.rs`) and tolerant models (`models.rs`).
 - `src/app.rs` — state, loading, and the write actions with their confirmation flow.
 - `src/ui/` — the shell (theme, fonts, navigation, dialogs) and one file per screen.
+- `src/account.rs` — client for the account backend (sign in, sign up, invites).
 - `src/check.rs` — the `--check` endpoint report.
+- `backend/` — account backend (`hexium_auth.py`), SQLite database, service unit.

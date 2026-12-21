@@ -38,10 +38,11 @@ pub enum View {
     Referrals,
     Settings,
     Clothing,
+    Invites,
 }
 
 impl View {
-    pub const ALL: [View; 20] = [
+    pub const ALL: [View; 21] = [
         View::Home,
         View::Games,
         View::Catalog,
@@ -62,6 +63,7 @@ impl View {
         View::Referrals,
         View::Settings,
         View::Clothing,
+        View::Invites,
     ];
 
     pub fn label(self) -> &'static str {
@@ -86,6 +88,7 @@ impl View {
             View::Referrals => "Referrals",
             View::Settings => "Settings",
             View::Clothing => "Clothing upload",
+            View::Invites => "Invites",
         }
     }
 }
@@ -217,6 +220,16 @@ pub enum Msg {
     ClothingUploadWorking(u64),
     /// A clothing item upload finished: source asset id and new hexium id or error.
     ClothingUploaded { source_id: u64, result: Res<u64> },
+    /// The account backend checked the saved token.
+    AccountMe(std::result::Result<crate::account::AccountUser, crate::account::Error>),
+    /// Sign in or sign up finished.
+    AccountAuth(std::result::Result<crate::account::Auth, crate::account::Error>),
+    /// Owner invite list loaded.
+    AccountInvites(std::result::Result<Vec<crate::account::Invite>, crate::account::Error>),
+    /// Owner created a new invite.
+    AccountInviteCreated(std::result::Result<crate::account::Invite, crate::account::Error>),
+    /// Owner revoked an invite.
+    AccountInviteRevoked(i64, std::result::Result<(), crate::account::Error>),
 }
 
 /// Something that changes the signed-in account. Nothing here is sent until the
@@ -1360,6 +1373,23 @@ pub struct App {
     pub clothing: ClothingUploaderState,
     /// Settings screen: temporary input for a new Roblox cookie.
     pub roblox_cookie_input: String,
+    /// The app account backend and the signed-in app account.
+    pub account: Arc<crate::account::AccountClient>,
+    pub account_user: Load<crate::account::AccountUser>,
+    pub account_busy: bool,
+    pub account_error: Option<String>,
+    /// 0 = sign in, 1 = sign up.
+    pub account_tab: u8,
+    pub account_username: String,
+    pub account_password: String,
+    pub account_invite: String,
+    /// Owner-only invite list.
+    pub invites: Load<Vec<crate::account::Invite>>,
+    pub created_invite: Option<crate::account::Invite>,
+    pub invite_busy: bool,
+    pub invite_error: Option<String>,
+    /// Whether the hexium.wtf session has been started after the app gate.
+    hexium_started: bool,
     /// Ctrl+F: the current screen's search box takes the keyboard.
     pub focus_search: bool,
     /// Text size last applied (so egui's own Ctrl +/- zoom is not undone).
@@ -1386,6 +1416,10 @@ impl App {
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         let rt = runtime.handle().clone();
+        let account = Arc::new(crate::account::AccountClient::new(
+            &cfg.account_server,
+            cfg.account_token.as_deref(),
+        ));
         let mut app = Self {
             _runtime: runtime,
             rt,
@@ -1448,6 +1482,19 @@ impl App {
             mass: None,
             clothing: ClothingUploaderState::default(),
             roblox_cookie_input: String::new(),
+            account,
+            account_user: Load::Idle,
+            account_busy: false,
+            account_error: None,
+            account_tab: 0,
+            account_username: String::new(),
+            account_password: String::new(),
+            account_invite: String::new(),
+            invites: Load::Idle,
+            created_invite: None,
+            invite_busy: false,
+            invite_error: None,
+            hexium_started: false,
             focus_search: false,
             applied_scale: 0.0,
             refreshed_at: Instant::now(),
@@ -1474,13 +1521,9 @@ impl App {
         if app.cfg.auto_update && crate::update::enabled() {
             crate::update::start_background(&app.rt, app.egui.clone());
         }
-        if app.api.has_session() {
-            app.load_session();
-            app.load_banners();
-            // Not waiting for the first frame: started minimised at sign-in, the
-            // window may not draw until it is opened.
-            app.start_hub();
-            app.start_watch();
+        if app.cfg.account_token.is_some() {
+            app.account_user = Load::Busy;
+            app.load_account_me();
         }
         app
     }
@@ -4212,6 +4255,7 @@ impl App {
                     self.load_trade_detail(id);
                 }
             }
+            View::Invites => self.invites = Load::Idle,
             View::Bot | View::Resale | View::Settings => {}
             View::Clothing => {
                 self.clothing.items = Load::Idle;
@@ -4253,11 +4297,150 @@ impl App {
             View::Market => self.load_market(),
             View::Helpers | View::Bot => self.load_inventory(),
             View::Trades => self.load_trades(),
+            View::Invites => self.load_invites(),
             View::Resale | View::Settings | View::Clothing => {}
         }
     }
 
+    pub fn is_owner(&self) -> bool {
+        self.account_user.ready().map(|user| user.is_owner()).unwrap_or(false)
+    }
+
+    pub fn load_account_me(&mut self) {
+        if self.cfg.account_token.is_none() {
+            self.account_user = Load::Idle;
+            return;
+        }
+        self.account_user = Load::Busy;
+        let cx = self.cx();
+        let account = self.account.clone();
+        cx.spawn(async move { Msg::AccountMe(account.me().await) });
+    }
+
+    fn ensure_hexium_started(&mut self) {
+        if self.hexium_started || !self.api.has_session() {
+            return;
+        }
+        self.hexium_started = true;
+        self.session = Load::Idle;
+        self.load_session();
+        self.load_banners();
+        self.start_hub();
+        self.start_watch();
+    }
+
+    pub fn account_login(&mut self) {
+        if self.account_busy {
+            return;
+        }
+        let username = self.account_username.trim().to_string();
+        let password = self.account_password.clone();
+        if username.is_empty() || password.is_empty() {
+            self.account_error = Some("Enter your username and password.".to_string());
+            return;
+        }
+        self.account_busy = true;
+        self.account_error = None;
+        let cx = self.cx();
+        let account = self.account.clone();
+        cx.spawn(async move { Msg::AccountAuth(account.login(&username, &password).await) });
+    }
+
+    pub fn account_register(&mut self) {
+        if self.account_busy {
+            return;
+        }
+        let username = self.account_username.trim().to_string();
+        let password = self.account_password.clone();
+        let invite = self.account_invite.trim().to_string();
+        if username.is_empty() || password.is_empty() {
+            self.account_error = Some("Enter a username and password.".to_string());
+            return;
+        }
+        if invite.is_empty() {
+            self.account_error = Some("Paste your invite link or code.".to_string());
+            return;
+        }
+        self.account_busy = true;
+        self.account_error = None;
+        let cx = self.cx();
+        let account = self.account.clone();
+        cx.spawn(async move { Msg::AccountAuth(account.register(&username, &password, &invite).await) });
+    }
+
+    /// Drop the saved account token and go back to the account gate.
+    pub fn forget_account_token(&mut self) {
+        self.account.set_token(None);
+        self.cfg.account_token = None;
+        self.cfg.save();
+        self.account_user = Load::Idle;
+        self.account_busy = false;
+        self.invites = Load::Idle;
+        self.created_invite = None;
+        self.invite_busy = false;
+        self.invite_error = None;
+    }
+
+    fn expire_account(&mut self) {
+        self.forget_account_token();
+        self.account_error = Some("Your account session expired. Sign in again.".to_string());
+    }
+
+    pub fn account_sign_out(&mut self) {
+        if let Some(token) = self.cfg.account_token.clone() {
+            let account = self.account.clone();
+            self.rt.spawn(async move { account.logout_token(&token).await });
+        }
+        self.forget_account_token();
+        self.account_error = None;
+        self.account_password.clear();
+        self.account_invite.clear();
+        self.account_tab = 0;
+        self.hexium_started = false;
+        self.reset_client();
+        self.session = Load::Idle;
+        self.auth_error = None;
+    }
+
+    pub fn load_invites(&mut self) {
+        if !self.is_owner() {
+            self.invites = Load::Idle;
+            return;
+        }
+        if matches!(self.invites, Load::Busy) {
+            return;
+        }
+        self.invites = Load::Busy;
+        self.invite_error = None;
+        let cx = self.cx();
+        let account = self.account.clone();
+        cx.spawn(async move { Msg::AccountInvites(account.invites().await) });
+    }
+
+    pub fn create_invite(&mut self) {
+        if !self.is_owner() || self.invite_busy {
+            return;
+        }
+        self.invite_busy = true;
+        self.invite_error = None;
+        let cx = self.cx();
+        let account = self.account.clone();
+        cx.spawn(async move { Msg::AccountInviteCreated(account.create_invite().await) });
+    }
+
+    pub fn revoke_invite(&mut self, id: i64) {
+        if !self.is_owner() || self.invite_busy {
+            return;
+        }
+        self.invite_busy = true;
+        self.invite_error = None;
+        let cx = self.cx();
+        let account = self.account.clone();
+        cx.spawn(async move { Msg::AccountInviteRevoked(id, account.revoke_invite(id).await) });
+    }
+
     pub fn sign_in(&mut self) {
+        self.hexium_started = true;
         let cookie = Config::normalize_cookie(&self.login_input);
         if cookie.is_empty() {
             self.auth_error = Some("Paste the .ROBLOSECURITY cookie value first.".to_string());
@@ -4370,15 +4553,20 @@ impl App {
     }
 
     pub fn sign_out(&mut self) {
+        self.api.set_session(None);
+        self.cfg.session_cookie = None;
+        self.cfg.save();
+        self.hexium_started = false;
+        self.reset_client();
+        self.auth_error = None;
+    }
+
+    fn reset_client(&mut self) {
         self.stop_hub();
         if let Ok(mut gate) = self.notify_gate.lock() {
             *gate = crate::notify::Gate::default();
         }
-        self.api.set_session(None);
-        self.cfg.session_cookie = None;
-        self.cfg.save();
         self.session = Load::Idle;
-        self.auth_error = None;
         self.stale_error = None;
         self.probe_result = None;
         self.pending_write = None;
@@ -4409,6 +4597,86 @@ impl App {
 
     fn apply(&mut self, message: Msg) {
         match message {
+            Msg::AccountMe(result) => match result {
+                Ok(user) => {
+                    self.account_user = Load::Ready(user);
+                    self.account_error = None;
+                    self.ensure_hexium_started();
+                }
+                Err(error) => {
+                    if error.status == 401 {
+                        self.expire_account();
+                    } else {
+                        self.account_user = Load::Err(error.message);
+                    }
+                }
+            },
+            Msg::AccountAuth(result) => match result {
+                Ok(auth) => {
+                    self.account.set_token(Some(&auth.token));
+                    self.cfg.account_token = Some(auth.token);
+                    self.cfg.save();
+                    self.account_busy = false;
+                    self.account_error = None;
+                    self.account_password.clear();
+                    self.account_invite.clear();
+                    self.account_user = Load::Ready(auth.user);
+                    self.invites = Load::Idle;
+                    self.created_invite = None;
+                    self.ensure_hexium_started();
+                }
+                Err(error) => {
+                    self.account_busy = false;
+                    self.account_error = Some(error.message);
+                }
+            },
+            Msg::AccountInvites(result) => match result {
+                Ok(list) => self.invites = Load::Ready(list),
+                Err(error) => {
+                    if error.status == 401 {
+                        self.expire_account();
+                    } else {
+                        self.invites = Load::Err(error.message);
+                    }
+                }
+            },
+            Msg::AccountInviteCreated(result) => match result {
+                Ok(invite) => {
+                    self.invite_busy = false;
+                    self.invite_error = None;
+                    self.created_invite = Some(invite.clone());
+                    match &mut self.invites {
+                        Load::Ready(list) => list.insert(0, invite),
+                        _ => self.invites = Load::Ready(vec![invite]),
+                    }
+                }
+                Err(error) => {
+                    self.invite_busy = false;
+                    if error.status == 401 {
+                        self.expire_account();
+                    } else {
+                        self.invite_error = Some(error.message);
+                    }
+                }
+            },
+            Msg::AccountInviteRevoked(id, result) => match result {
+                Ok(()) => {
+                    self.invite_busy = false;
+                    self.invite_error = None;
+                    if self.created_invite.as_ref().map(|invite| invite.id) == Some(id) {
+                        self.created_invite = None;
+                    }
+                    self.load_invites();
+                }
+                Err(error) => {
+                    self.invite_busy = false;
+                    if error.status == 401 {
+                        self.expire_account();
+                    } else {
+                        self.invite_error = Some(error.message);
+                    }
+                }
+            },
             Msg::Session(result) => match result {
                 Ok(session) => {
                     self.session = Load::Ready(session);
@@ -5174,7 +5442,9 @@ impl eframe::App for App {
         }
 
         let cx = self.cx();
-        if !self.api.has_session() || self.auth_error.is_some() {
+        if self.account_user.ready().is_none() {
+            crate::ui::account::gate(self, ctx);
+        } else if !self.api.has_session() || self.auth_error.is_some() {
             crate::ui::login(self, &cx, ctx);
         } else {
             crate::ui::chrome(self, &cx, ctx);

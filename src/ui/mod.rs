@@ -5,6 +5,7 @@
 //! the user picks, and a hexagon motif taken from the name. No gradients, glows
 //! or drop shadows anywhere.
 
+pub mod account;
 pub mod analyze;
 pub mod avatar;
 pub mod bot;
@@ -875,6 +876,7 @@ pub fn chrome(app: &mut App, cx: &Ctx, ctx: &egui::Context) {
                                 View::Referrals => referrals::show(app, cx, ui),
                                 View::Settings => settings::show(app, cx, ui),
                                 View::Clothing => clothing_uploader::show(app, cx, ui),
+                                View::Invites => account::invites(app, cx, ui),
                             }
                             ui.add_space(36.0);
                         });
@@ -950,7 +952,7 @@ pub const NAV_GROUPS: [(&str, &[View]); 5] = [
     ("You", &[View::Profile, View::Avatar, View::Inventory, View::Money]),
     ("Play", &[View::Games, View::Catalog, View::Market, View::Toys]),
     ("Social", &[View::Friends, View::Chat, View::Messages, View::Trades, View::Helpers, View::Bot, View::Resale, View::Groups, View::Referrals]),
-    ("App", &[View::Settings, View::Clothing]),
+    ("App", &[View::Invites, View::Settings, View::Clothing]),
 ];
 
 pub fn nav_views() -> Vec<View> {
@@ -968,7 +970,7 @@ pub fn go(app: &mut App, view: View) {
     }
 }
 
-fn brand(ui: &mut Ui, size: f32) {
+pub fn brand(ui: &mut Ui, size: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), Sense::hover());
     let painter = ui.painter();
     hexagon(painter, rect.center(), size * 0.5, Some(accent()), None);
@@ -1103,6 +1105,9 @@ fn side_nav(app: &mut App, ctx: &egui::Context) {
                             ui.add_space(2.0);
                         }
                         for view in views {
+                            if *view == View::Invites && !app.is_owner() {
+                                continue;
+                            }
                             if nav_item(ui, view.label(), app.view == *view, badge(*view)) {
                                 target = Some(*view);
                             }

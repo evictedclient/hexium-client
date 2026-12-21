@@ -2,6 +2,7 @@
 // terminal they were run from.
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+mod account;
 mod api;
 mod app;
 mod autostart;
