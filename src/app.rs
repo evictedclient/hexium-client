@@ -311,6 +311,8 @@ pub enum WriteAction {
         worn: Vec<models::WornAsset>,
         evicted: Vec<String>,
     },
+    /// Switch the avatar body type: `avatar_type` is "R6" or "R15".
+    SetAvatarType { avatar_type: String },
     /// Buy `count` boxes from the Toy Store. One confirmation; the site opens the
     /// boxes at once and returns what they gave.
     BuyToyBox {
@@ -330,6 +332,9 @@ impl WriteAction {
         match self {
             WriteAction::SetAccessoryAdjustment { name, .. } => {
                 format!("Adjust \"{name}\"")
+            }
+            WriteAction::SetAvatarType { avatar_type } => {
+                format!("Switch avatar to {avatar_type}")
             }
             WriteAction::SetWearing { name, wear: true, .. } => format!("Wear \"{name}\""),
             WriteAction::SetWearing { name, wear: false, .. } => {
@@ -429,6 +434,9 @@ impl WriteAction {
                     (adjustment.scale[0] * 100.0).round()
                 )
             }
+            WriteAction::SetAvatarType { avatar_type } => format!(
+                "Your avatar will switch to {avatar_type}. Anyone who looks at your avatar will see the new body type."
+            ),
             WriteAction::SetWearing { name, wear, evicted, .. } => {
                 if *wear {
                     let mut text = format!(
@@ -524,6 +532,7 @@ impl WriteAction {
             WriteAction::Favourite { favourite: false, .. } => "Remove",
             WriteAction::SetStatus { .. } => "Save status",
             WriteAction::SetAccessoryAdjustment { .. } => "Save adjustment",
+            WriteAction::SetAvatarType { .. } => "Switch",
             WriteAction::SetWearing { wear: true, .. } => "Wear",
             WriteAction::SetWearing { wear: false, .. } => "Take off",
             WriteAction::BuyToyBox { .. } => "Buy",
@@ -3660,6 +3669,9 @@ impl App {
                 WriteAction::SetAccessoryAdjustment { adjustment, .. } => {
                     endpoints::set_accessory_adjustment(&api, adjustment).await
                 }
+                WriteAction::SetAvatarType { avatar_type } => {
+                    endpoints::set_avatar_type(&api, avatar_type.eq_ignore_ascii_case("R15")).await
+                }
                 WriteAction::SetWearing { worn, .. } => {
                     let ids: Vec<u64> = worn.iter().map(|asset| asset.id).collect();
                     endpoints::set_wearing_assets(&api, &ids).await
@@ -3817,6 +3829,12 @@ impl App {
                     }
                 }
                 format!("\"{name}\" adjusted.")
+            }
+            WriteAction::SetAvatarType { avatar_type } => {
+                // The body type and the thumbnail both come with the bundle.
+                self.avatar.data = Load::Idle;
+                self.load_avatar();
+                format!("Your avatar is now {avatar_type}.")
             }
             WriteAction::SetWearing { name, wear, .. } => {
                 // Wearing one item can take another off, so reload the bundle for

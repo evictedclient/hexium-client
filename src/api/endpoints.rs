@@ -921,6 +921,17 @@ pub async fn set_wearing_assets(client: &ApiClient, asset_ids: &[u64]) -> Result
     Ok(())
 }
 
+/// `setPlayerAvatarType`: switch the avatar between R6 (1) and R15 (2).
+pub async fn set_avatar_type(client: &ApiClient, r15: bool) -> Result<()> {
+    client
+        .post(
+            &api("avatar", "/v1/avatar/set-player-avatar-type"),
+            Some(json!({ "playerAvatarType": if r15 { 2 } else { 1 } })),
+        )
+        .await?;
+    Ok(())
+}
+
 /// One page of your own items of one kind, from the site's wardrobe listing
 /// (`/users/inventory/list-json`, on the site's own host, not `/apisite`). The
 /// site's avatar page asks for 10 at a time and passes `cursor` first as empty.

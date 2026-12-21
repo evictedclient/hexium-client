@@ -53,11 +53,22 @@ pub fn show(app: &mut App, cx: &Ctx, ui: &mut Ui) {
                     }
 
                     ui.add_space(10.0);
+                    ui::eyebrow(ui, "Avatar type");
+                    let current_type = bundle.data.avatar_type.trim().to_uppercase();
+                    ui.horizontal(|ui| {
+                        for kind in ["R6", "R15"] {
+                            let selected = current_type == kind;
+                            if ui.selectable_label(selected, kind).clicked() && !selected {
+                                app.ask(WriteAction::SetAvatarType {
+                                    avatar_type: kind.to_string(),
+                                });
+                            }
+                        }
+                    });
+
+                    ui.add_space(10.0);
                     ui::eyebrow(ui, "Scales");
                     ui.horizontal_wrapped(|ui| {
-                        if !bundle.data.avatar_type.is_empty() {
-                            ui::pill(ui, &bundle.data.avatar_type, ui::accent());
-                        }
                         for (key, value) in &bundle.data.scales {
                             ui.label(
                                 RichText::new(format!("{} {}", scale_label(key), as_percent(value)))

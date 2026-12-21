@@ -28,6 +28,8 @@ Not affiliated with hexium.wtf or Roblox.
   site's limits (-0.5 to 0.5 studs, 45 degrees, 25 on x for front and back accessories,
   75% to 120%), then save it to your account through
   `PUT avatar/v1/avatar/accessory-adjustments`. Adjusted items are marked in the list.
+- **Avatar type**: on the Avatar screen, switch your avatar between R6 and R15 through
+  `POST avatar/v1/avatar/set-player-avatar-type`.
 - **Wear or take off**: on the Avatar screen, pick a kind (clothes, body parts,
   accessories, animations, emotes) to list what you own of that kind, then wear or take
   off any item through `POST avatar/v1/avatar/set-wearing-assets`. The site's limits
