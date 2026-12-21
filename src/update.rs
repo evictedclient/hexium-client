@@ -11,8 +11,10 @@ use std::time::Duration;
 use eframe::egui;
 use serde::Deserialize;
 
-/// Where releases come from.
-pub const REPO: &str = "evictedclient/hexium-client";
+/// Where releases come from (obfuscated in the exe).
+pub fn repo() -> String {
+    obfstr::obfstr!("evictedclient/hexium-client").to_string()
+}
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, PartialEq)]
@@ -129,13 +131,18 @@ pub fn update_on_launch() -> bool {
 /// few seconds (launch must not hang offline).
 async fn run(egui: Option<&egui::Context>, quick: bool) -> Result<Option<String>, String> {
     let client = reqwest::Client::builder()
-        .user_agent(concat!("hexium-client-updater/", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("{}{}", obfstr::obfstr!("hexium-client-updater/"), env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(if quick { 4 } else { 20 }))
         .timeout(Duration::from_secs(120))
         .build()
         .map_err(|error| error.to_string())?;
+    let release_url = format!(
+        "{}/repos/{}/releases/latest",
+        obfstr::obfstr!("https://api.github.com"),
+        repo()
+    );
     let response = client
-        .get(format!("https://api.github.com/repos/{REPO}/releases/latest"))
+        .get(release_url)
         .header("Accept", "application/vnd.github+json")
         .timeout(Duration::from_secs(if quick { 5 } else { 30 }))
         .send()

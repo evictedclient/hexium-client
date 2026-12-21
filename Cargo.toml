@@ -15,6 +15,7 @@ tokio-tungstenite = { version = "0.24", default-features = false, features = ["c
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 notify-rust = "4"
 raw-window-handle = "0.6"
+obfstr = "0.4"
 
 # Same version notify-rust already pulls in; only the features for the Start-menu shortcut.
 [target.'cfg(windows)'.dependencies]
@@ -26,3 +27,11 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Release exe: no symbols, one code unit, cross-crate optimization, so the
+# binary is harder to read (strings are obfuscated at compile time in the code).
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -11,9 +11,9 @@ use super::{ApiClient, ApiError, Result};
 
 fn api(namespace: &str, path: &str) -> String {
     if path.starts_with('/') {
-        format!("/apisite/{namespace}{path}")
+        format!("{}{namespace}{path}", obfstr::obfstr!("/apisite/"))
     } else {
-        format!("/apisite/{namespace}/{path}")
+        format!("{}{namespace}/{path}", obfstr::obfstr!("/apisite/"))
     }
 }
 
@@ -646,8 +646,9 @@ pub async fn group_clothing(
         if !cursor.is_empty() {
             q.push(("cursor", cursor.clone()));
         }
+        let search_url = obfstr::obfstr!("https://catalog.roblox.com/v1/search/items").to_string();
         let value = client
-            .get_json_url("https://catalog.roblox.com/v1/search/items", &q)
+            .get_json_url(&search_url, &q)
             .await?;
         let page: Vec<CatalogItem> = first_array(&value, &["data"])
             .iter()
@@ -674,9 +675,10 @@ pub async fn group_clothing(
             .iter()
             .map(|id| json!({ "itemType": "Asset", "id": id }))
             .collect();
+        let details_url = obfstr::obfstr!("https://catalog.roblox.com/v1/catalog/items/details").to_string();
         if let Ok(value) = client
             .post_json_url(
-                "https://catalog.roblox.com/v1/catalog/items/details",
+                &details_url,
                 json!({ "items": items_body }),
             )
             .await
@@ -722,8 +724,9 @@ async fn roblox_asset_icons(
             ("format", "Png".to_string()),
             ("isCircular", "false".to_string()),
         ];
+        let thumbnails_url = obfstr::obfstr!("https://thumbnails.roblox.com/v1/assets").to_string();
         if let Ok(value) = client
-            .get_json_url("https://thumbnails.roblox.com/v1/assets", &pairs)
+            .get_json_url(&thumbnails_url, &pairs)
             .await
         {
             for item in first_array(&value, &["data"]) {
@@ -757,8 +760,8 @@ pub async fn set_asset_price(client: &ApiClient, asset_id: u64, price_robux: u64
 pub async fn download_asset(client: &ApiClient, asset_id: u64) -> Result<Vec<u8>> {
     client
         .fetch_image(&format!(
-            "https://assetdelivery.roblox.com/v1/asset/?id={}",
-            asset_id
+            "{}{asset_id}",
+            obfstr::obfstr!("https://assetdelivery.roblox.com/v1/asset/?id=")
         ))
         .await
 }
@@ -817,9 +820,10 @@ pub async fn upload_clothing(
     let body = build_multipart(boundary, name, asset_type_id, source_asset_id, &image_bytes);
     let content_type = format!("multipart/form-data; boundary={boundary}");
 
+    let upload_url = obfstr::obfstr!("https://create.hexium.wtf/develop/upload").to_string();
     let text = client
         .post_multipart_to(
-            "https://create.hexium.wtf/develop/upload",
+            &upload_url,
             &content_type,
             body,
         )
@@ -874,11 +878,21 @@ pub async fn avatar_bundle(client: &ApiClient, id: u64) -> Result<AvatarBundle> 
     })
 }
 
+/// Fetch metadata headers sent with both accessory adjustment calls.
+const FETCH_HEADERS: [(&str, &str); 3] = [
+    ("sec-fetch-site", "same-origin"),
+    ("sec-fetch-mode", "cors"),
+    ("sec-fetch-dest", "empty"),
+];
+
 /// `getAccessoryAdjustments`: the move, turn and size saved for each accessory.
 /// Empty is a normal answer: the site sends nothing when you have not adjusted any.
 pub async fn accessory_adjustments(client: &ApiClient) -> Result<Vec<AccessoryAdjustment>> {
     let value = client
-        .get(&api("avatar", "/v1/avatar/accessory-adjustments"))
+        .get_with_headers(
+            &api("avatar", "/v1/avatar/accessory-adjustments"),
+            &FETCH_HEADERS,
+        )
         .await?;
     Ok(super::models::accessory_adjustments(&value))
 }
@@ -897,9 +911,10 @@ pub async fn set_accessory_adjustment(
         "scale": axis_object(adjustment.scale),
     });
     client
-        .put(
+        .put_with_headers(
             &api("avatar", "/v1/avatar/accessory-adjustments"),
             Some(body),
+            &FETCH_HEADERS,
         )
         .await?;
     Ok(())

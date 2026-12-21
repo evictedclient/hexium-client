@@ -131,7 +131,7 @@ pub fn run() -> i32 {
     println!("hexium client · read endpoint check");
     println!("endpoint   {}", client.origin());
     println!("cookie     {source}");
-    println!("user-agent {}\n", crate::api::USER_AGENT);
+    println!("user-agent {}\n", crate::api::user_agent());
 
     for row in &rows {
         let tag = match row.verdict {
@@ -1534,7 +1534,7 @@ fn skipped(name: &'static str, reason: &str) -> Row {
 // ---------------------------------------------------------------------------
 
 fn p(namespace: &str, rest: &str) -> String {
-    format!("/apisite/{namespace}{rest}")
+    format!("{}{namespace}{rest}", obfstr::obfstr!("/apisite/"))
 }
 
 fn keys(value: &Value) -> String {

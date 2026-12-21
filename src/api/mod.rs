@@ -23,11 +23,15 @@ pub mod endpoints;
 pub mod hub;
 pub mod models;
 
-/// What the site's own bundle sends.
-pub const USER_AGENT: &str = "Roblox2016/1.0";
-/// The session cookie. HttpOnly on the site, which is why a native client is the
-/// only place it can be attached without a browser doing it for you.
-pub const SESSION_COOKIE: &str = ".ROBLOSECURITY";
+/// What the site's own bundle sends (obfuscated in the exe).
+pub fn user_agent() -> String {
+    obfstr::obfstr!("Roblox2016/1.0").to_string()
+}
+/// The session cookie name. HttpOnly on the site, which is why a native client is the
+/// only place it can be attached without a browser doing it for you (obfuscated in the exe).
+pub fn session_cookie() -> String {
+    obfstr::obfstr!(".ROBLOSECURITY").to_string()
+}
 
 #[derive(Debug, Clone)]
 pub enum ApiError {
@@ -104,7 +108,7 @@ impl ApiClient {
     pub fn has_session(&self) -> bool {
         self.cookies
             .read()
-            .map(|cookies| cookies.contains_key(SESSION_COOKIE))
+            .map(|cookies| cookies.contains_key(session_cookie().as_str()))
             .unwrap_or(false)
     }
 
@@ -121,10 +125,10 @@ impl ApiClient {
         if let Ok(mut cookies) = self.cookies.write() {
             match session.map(str::trim).filter(|value| !value.is_empty()) {
                 Some(value) => {
-                    cookies.insert(SESSION_COOKIE.to_string(), value.to_string());
+                    cookies.insert(session_cookie(), value.to_string());
                 }
                 None => {
-                    cookies.remove(SESSION_COOKIE);
+                    cookies.remove(session_cookie().as_str());
                 }
             }
         }
@@ -213,7 +217,7 @@ impl ApiClient {
         let mut request = self
             .http
             .get(self.url("/home"))
-            .header("user-agent", USER_AGENT);
+            .header("user-agent", user_agent());
         if let Some(cookie) = self.cookie_header() {
             request = request.header("cookie", cookie);
         }
@@ -230,19 +234,26 @@ impl ApiClient {
     }
 
     pub async fn get_query(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
-        self.send(Method::GET, path, query, None)
+        self.send(Method::GET, path, query, None, &[])
+            .await
+            .map(|(_, value)| value)
+    }
+
+    /// A GET with extra request headers (e.g. the `sec-fetch-*` headers a browser sends).
+    pub async fn get_with_headers(&self, path: &str, headers: &[(&str, &str)]) -> Result<Value> {
+        self.send(Method::GET, path, &[], None, headers)
             .await
             .map(|(_, value)| value)
     }
 
     pub async fn post(&self, path: &str, body: Option<Value>) -> Result<Value> {
-        self.send(Method::POST, path, &[], body)
+        self.send(Method::POST, path, &[], body, &[])
             .await
             .map(|(_, value)| value)
     }
 
     pub async fn get_with_status(&self, path: &str) -> Result<(u16, Value)> {
-        self.send(Method::GET, path, &[], None).await
+        self.send(Method::GET, path, &[], None, &[]).await
     }
 
     pub async fn get_query_with_status(
@@ -250,16 +261,16 @@ impl ApiClient {
         path: &str,
         query: &[(&str, String)],
     ) -> Result<(u16, Value)> {
-        self.send(Method::GET, path, query, None).await
+        self.send(Method::GET, path, query, None, &[]).await
     }
 
     pub async fn post_with_status(&self, path: &str, body: Option<Value>) -> Result<(u16, Value)> {
-        self.send(Method::POST, path, &[], body).await
+        self.send(Method::POST, path, &[], body, &[]).await
     }
 
     /// A GET whose answer is plain text rather than JSON (the join script).
     pub async fn get_text(&self, path: &str, query: &[(&str, String)]) -> Result<String> {
-        let (status, text, _) = self.attempt(&Method::GET, path, query, None).await?;
+        let (status, text, _) = self.attempt(&Method::GET, path, query, None, &[]).await?;
         if status.is_success() {
             if text.trim_start().starts_with('<') {
                 return Err(ApiError::Parse(
@@ -280,19 +291,31 @@ impl ApiClient {
     }
 
     pub async fn put(&self, path: &str, body: Option<Value>) -> Result<Value> {
-        self.send(Method::PUT, path, &[], body)
+        self.send(Method::PUT, path, &[], body, &[])
+            .await
+            .map(|(_, value)| value)
+    }
+
+    /// A PUT with extra request headers (e.g. the `sec-fetch-*` headers a browser sends).
+    pub async fn put_with_headers(
+        &self,
+        path: &str,
+        body: Option<Value>,
+        headers: &[(&str, &str)],
+    ) -> Result<Value> {
+        self.send(Method::PUT, path, &[], body, headers)
             .await
             .map(|(_, value)| value)
     }
 
     pub async fn patch(&self, path: &str, body: Option<Value>) -> Result<Value> {
-        self.send(Method::PATCH, path, &[], body)
+        self.send(Method::PATCH, path, &[], body, &[])
             .await
             .map(|(_, value)| value)
     }
 
     pub async fn delete(&self, path: &str) -> Result<Value> {
-        self.send(Method::DELETE, path, &[], None)
+        self.send(Method::DELETE, path, &[], None, &[])
             .await
             .map(|(_, value)| value)
     }
@@ -303,6 +326,7 @@ impl ApiClient {
         path: &str,
         query: &[(&str, String)],
         body: Option<Value>,
+        extra_headers: &[(&str, &str)],
     ) -> Result<(u16, Value)> {
         // Only reads are safe to repeat blindly.
         let is_read = method == Method::GET;
@@ -310,9 +334,11 @@ impl ApiClient {
         let mut transient_retry = is_read;
 
         loop {
-            let (status, text, fresh_token) =
-                match self.attempt(&method, path, query, body.as_ref()).await {
-                    Ok(answer) => answer,
+            let (status, text, fresh_token) = match self
+                .attempt(&method, path, query, body.as_ref(), extra_headers)
+                .await
+            {
+                Ok(answer) => answer,
                     Err(error) => {
                         if transient_retry {
                             transient_retry = false;
@@ -356,12 +382,13 @@ impl ApiClient {
         path: &str,
         query: &[(&str, String)],
         body: Option<&Value>,
+        extra_headers: &[(&str, &str)],
     ) -> Result<(StatusCode, String, bool)> {
 
         let mut request = self
             .http
             .request(method.clone(), self.url(path))
-            .header("user-agent", USER_AGENT)
+            .header("user-agent", user_agent())
             .header("accept", "application/json, text/plain, */*");
         if !query.is_empty() {
             request = request.query(query);
@@ -371,6 +398,9 @@ impl ApiClient {
         }
         if let Some(token) = self.csrf_token() {
             request = request.header("x-csrf-token", token);
+        }
+        for (name, value) in extra_headers {
+            request = request.header(*name, *value);
         }
         if let Some(payload) = body {
             request = request.json(payload);
@@ -400,7 +430,7 @@ impl ApiClient {
         let mut request = self
             .http
             .get(url)
-            .header("user-agent", USER_AGENT)
+            .header("user-agent", user_agent())
             .header("accept", "application/json");
         if !query.is_empty() {
             request = request.query(query);
@@ -426,7 +456,7 @@ impl ApiClient {
         let response = self
             .http
             .post(url)
-            .header("user-agent", USER_AGENT)
+            .header("user-agent", user_agent())
             .header("accept", "application/json")
             .json(&body)
             .send()
@@ -457,7 +487,7 @@ impl ApiClient {
             let mut request = self
                 .http
                 .post(url)
-                .header("user-agent", USER_AGENT)
+                .header("user-agent", user_agent())
                 .header("accept", "application/json, text/plain, */*")
                 .header("content-type", content_type)
                 .body(body.clone());
@@ -545,7 +575,7 @@ impl ApiClient {
         let mut request = self
             .http
             .post(self.url(path))
-            .header("user-agent", USER_AGENT)
+            .header("user-agent", user_agent())
             .header("accept", "application/json, text/plain, */*")
             .header("content-type", content_type)
             .body(body.to_vec());
@@ -583,7 +613,7 @@ impl ApiClient {
         let mut request = self
             .http
             .get(url)
-            .header("user-agent", USER_AGENT);
+            .header("user-agent", user_agent());
         if url.contains("roblox.com") {
             if let Some(cookie) = self.roblox_cookie.read().ok().and_then(|g| g.clone()) {
                 request = request.header("cookie", format!(".ROBLOSECURITY={cookie}"));

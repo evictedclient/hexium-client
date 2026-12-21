@@ -12,8 +12,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const BASE_URL: &str = "https://heximons.lol";
-const USER_AGENT: &str = "hexium-client (desktop app; reads values for its user)";
+pub fn base_url() -> String {
+    obfstr::obfstr!("https://heximons.lol").to_string()
+}
+
+fn user_agent() -> String {
+    obfstr::obfstr!("hexium-client (desktop app; reads values for its user)").to_string()
+}
 pub const REFRESH: Duration = Duration::from_secs(15 * 60);
 
 /// Field positions in an `item_details` entry, matched against the page's own
@@ -165,11 +170,11 @@ pub fn parse(html: &str) -> Result<HashMap<u64, ItemValue>, String> {
 pub async fn fetch() -> Result<Values, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
-        .user_agent(USER_AGENT)
+        .user_agent(user_agent())
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
-        .get(format!("{BASE_URL}/catalog"))
+        .get(format!("{}/catalog", base_url()))
         .send()
         .await
         .map_err(|error| format!("could not reach Heximons: {error}"))?;
@@ -376,7 +381,7 @@ pub fn parse_player(html: &str) -> Result<PlayerStats, String> {
 pub async fn fetch_player(user_id: u64) -> Result<Option<PlayerStats>, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
-        .user_agent(USER_AGENT)
+        .user_agent(user_agent())
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
@@ -395,11 +400,11 @@ pub async fn fetch_player(user_id: u64) -> Result<Option<PlayerStats>, String> {
 }
 
 pub fn player_url(user_id: u64) -> String {
-    format!("{BASE_URL}/player/{user_id}")
+    format!("{}/player/{user_id}", base_url())
 }
 
 pub fn item_url(asset_id: u64) -> String {
-    format!("{BASE_URL}/item/{asset_id}")
+    format!("{}/item/{asset_id}", base_url())
 }
 
 #[cfg(test)]
@@ -462,11 +467,11 @@ fn embedded_value(html: &str, name: &str) -> Option<Value> {
 async fn page(path: &str) -> Result<String, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
-        .user_agent(USER_AGENT)
+        .user_agent(user_agent())
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
-        .get(format!("{BASE_URL}{path}"))
+        .get(format!("{}{path}", base_url()))
         .send()
         .await
         .map_err(|error| format!("could not reach Heximons: {error}"))?;

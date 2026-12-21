@@ -30,7 +30,7 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
         });
         ui.horizontal(|ui| {
             muted(ui, "User agent");
-            ui.label(RichText::new(crate::api::USER_AGENT).monospace().size(11.0));
+            ui.label(RichText::new(crate::api::user_agent()).monospace().size(11.0));
         });
         ui.horizontal(|ui| {
             muted(ui, "Cookie file");
@@ -274,7 +274,7 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
     ui::tile(ui, 620.0, |ui| {
         ui.horizontal(|ui| {
             muted(ui, &format!("Version {}", crate::update::CURRENT));
-            muted(ui, &format!("from github.com/{}", crate::update::REPO));
+            muted(ui, &format!("from github.com/{}", crate::update::repo()));
         });
         if ui.checkbox(&mut app.cfg.auto_update, "Install new versions on their own").changed() {
             app.cfg.save();
@@ -312,5 +312,5 @@ pub fn show(app: &mut App, _cx: &Ctx, ui: &mut Ui) {
         });
     });
 
-    ui.hyperlink_to("Heximons", crate::values::BASE_URL);
+    ui.hyperlink_to("Heximons", crate::values::base_url());
 }

@@ -74,7 +74,7 @@ impl AccountClient {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(20))
-            .user_agent(concat!("hexium-client/", env!("CARGO_PKG_VERSION")))
+            .user_agent(format!("{}{}", obfstr::obfstr!("hexium-client/"), env!("CARGO_PKG_VERSION")))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Self {
@@ -137,9 +137,10 @@ impl AccountClient {
     }
 
     pub async fn login(&self, username: &str, password: &str) -> Result<Auth, Error> {
+        let path = obfstr::obfstr!("/api/auth/login").to_string();
         self.send(
             Method::POST,
-            "/api/auth/login",
+            &path,
             Some(serde_json::json!({ "username": username, "password": password })),
             false,
         )
@@ -147,9 +148,10 @@ impl AccountClient {
     }
 
     pub async fn register(&self, username: &str, password: &str, invite: &str) -> Result<Auth, Error> {
+        let path = obfstr::obfstr!("/api/auth/register").to_string();
         self.send(
             Method::POST,
-            "/api/auth/register",
+            &path,
             Some(serde_json::json!({
                 "username": username,
                 "password": password,
@@ -165,14 +167,15 @@ impl AccountClient {
         struct Wrapped {
             user: AccountUser,
         }
-        let wrapped: Wrapped = self.send(Method::GET, "/api/auth/me", None, true).await?;
+        let path = obfstr::obfstr!("/api/auth/me").to_string();
+        let wrapped: Wrapped = self.send(Method::GET, &path, None, true).await?;
         Ok(wrapped.user)
     }
 
     pub async fn logout_token(&self, token: &str) {
         let _ = self
             .http
-            .post(format!("{}/api/auth/logout", self.base))
+            .post(format!("{}{}", self.base, obfstr::obfstr!("/api/auth/logout")))
             .bearer_auth(token)
             .json(&serde_json::json!({}))
             .send()
@@ -184,7 +187,8 @@ impl AccountClient {
         struct Wrapped {
             invites: Vec<Invite>,
         }
-        let wrapped: Wrapped = self.send(Method::GET, "/api/invites", None, true).await?;
+        let path = obfstr::obfstr!("/api/invites").to_string();
+        let wrapped: Wrapped = self.send(Method::GET, &path, None, true).await?;
         Ok(wrapped.invites)
     }
 
@@ -193,15 +197,17 @@ impl AccountClient {
         struct Wrapped {
             invite: Invite,
         }
+        let path = obfstr::obfstr!("/api/invites").to_string();
         let wrapped: Wrapped = self
-            .send(Method::POST, "/api/invites", Some(serde_json::json!({})), true)
+            .send(Method::POST, &path, Some(serde_json::json!({})), true)
             .await?;
         Ok(wrapped.invite)
     }
 
     pub async fn revoke_invite(&self, id: i64) -> Result<(), Error> {
+        let path = format!("{}{id}", obfstr::obfstr!("/api/invites/"));
         let _: serde_json::Value = self
-            .send(Method::DELETE, &format!("/api/invites/{id}"), None, true)
+            .send(Method::DELETE, &path, None, true)
             .await?;
         Ok(())
     }

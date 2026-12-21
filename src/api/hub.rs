@@ -18,7 +18,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::Message as Frame;
 
-use super::{ApiClient, USER_AGENT};
+use super::ApiClient;
 
 /// SignalR's record separator: every JSON message ends with it.
 const SEPARATOR: char = '\u{1e}';
@@ -126,7 +126,9 @@ async fn open(api: &ApiClient) -> Result<Socket, String> {
             HeaderValue::from_str(&cookie).map_err(|_| "cookie is not a valid header")?,
         );
     }
-    headers.insert("User-Agent", HeaderValue::from_static(USER_AGENT));
+    if let Ok(value) = HeaderValue::from_str(&super::user_agent()) {
+        headers.insert("User-Agent", value);
+    }
     if let Ok(value) = HeaderValue::from_str(&origin) {
         headers.insert("Origin", value);
     }

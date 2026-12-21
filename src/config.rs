@@ -5,8 +5,6 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_ORIGIN: &str = "https://hexium.wtf";
-pub const DEFAULT_ACCOUNT_SERVER: &str = "https://hexium-auth.132.145.26.29.sslip.io";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -126,11 +124,11 @@ fn default_height() -> f32 {
 }
 
 fn default_origin() -> String {
-    DEFAULT_ORIGIN.to_string()
+    obfstr::obfstr!("https://hexium.wtf").to_string()
 }
 
 fn default_account_server() -> String {
-    DEFAULT_ACCOUNT_SERVER.to_string()
+    obfstr::obfstr!("https://hexium-auth.132.145.26.29.sslip.io").to_string()
 }
 
 fn default_theme() -> String {

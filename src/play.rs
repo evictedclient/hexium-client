@@ -18,7 +18,6 @@ use crate::api::{ApiClient, ApiError};
 
 const YEARS: [&str; 6] = ["2015", "2016", "2017", "2018", "2020", "2021"];
 const DEFAULT_YEAR: &str = "2016";
-const BRIDGE: &str = "http://127.0.0.1:17341/join";
 
 /// The launch URL for a join script's body.
 pub fn launch_url(body: &str, place_id: u64, job_id: Option<&str>) -> Result<String, String> {
@@ -78,9 +77,10 @@ async fn tell_bridge(url: &str) -> Result<(), ()> {
         .build()
         .map_err(|_| ())?;
     let deadline = Instant::now() + Duration::from_secs(20);
+    let bridge = obfstr::obfstr!("http://127.0.0.1:17341/join").to_string();
     while Instant::now() < deadline {
         let sent = client
-            .post(BRIDGE)
+            .post(&bridge)
             .header("content-type", "text/plain")
             .body(url.to_string())
             .send()
